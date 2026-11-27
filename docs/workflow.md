@@ -133,11 +133,16 @@ phase 3 are kept, nothing is created twice).
 | `Parent Material` | yes |
 | `Alternative BOM` | yes (alt BOM 1 = existing -> CHANGE, others -> CREATE, unless `Action` is set) |
 | `Component after`, `BOM rate after`, `Unit after`, `Component Scrap after` | yes |
-| `Base Qty after` (or `Base Qty`) | yes |
+| `Base Qty` (or `Base Qty after`) | yes - entered as the **BOM header base quantity** |
 | `Action` | optional: CREATE / CHANGE |
 
 Rows are grouped into one BOM per `Parent Material` + `Alternative BOM` and validated
 (base quantity, quantity, unit, duplicate components).
+
+**SAP steps per BOM (CS01):** material / plant / usage -> item table -> items -> Enter x2 ->
+**Header (`btn[6]`) -> base quantity (`tabsTS_HEAD/tabpKHPT/ssub/2/3/txt[2]`) -> Enter** -> Save.
+The header IDs are the ones from CS02 and not yet confirmed by a CS01 recording; if the field is not
+found the BOM is `FAILED` before Save (nothing created).
 
 **Output: result columns in `Sheet1`**, filled on **every component row** of the BOM
 (same values on all rows of one BOM). Missing columns are added at the end; existing
@@ -192,19 +197,34 @@ All other alt BOMs of a material: use the separate task `python routing_main.py 
 
 - New version = highest version < 5000 + 1; text = routing description + ` B` + alt BOM;
   longer than 40 characters -> ` - <material>` removed once, still too long -> `FAILED`.
+- **No duplicate check in SAP (removed 2026-11-27):** the MM02 overview list only shows Version,
+  Text, Valid from, Valid to and Lock - routing group, GrC and alt BOM are only on each version's
+  Details screen. Only the version numbers (column 0) are read to choose the next one. Protection
+  against duplicates is the result sheet: SUCCESS rows are never created again.
 - A production version that is SUCCESS is **never created again** (also not by `fresh`).
+- **Check warning -> `FAILED` (2026-11-19):** if SAP's `Check` button opens a warning popup
+  (group / GrC / alt BOM not accepted), the row is `FAILED`, not `SUCCESS`.
+  The Save still runs, so SAP may have created the version anyway: **check in MM02 before
+  `continue`** and set the row to SUCCESS by hand if it exists, otherwise `continue` creates it twice.
+  Whether *every* such popup is really a problem is **not verified yet** -
+  [`TODO_bug.md`](TODO_bug.md) section F4 has the symptom to watch for and how to undo it.
 - `FAILED` with `Popup after Save` may already be saved in SAP: check in MM02 before `continue`.
 
 **Output `Prod Version Result`**: Material, Group, GrC, Description, Alt BOM, Version Text,
 New Version, STATUS, MESSAGE, Updated At.
 
-### Future: standalone production version task
+### Standalone: production versions for a material list (`materials` mode)
 
-If a request ever needs **only** production versions (no create BOM / assignment before
-it), there is no `Routing Result` sheet to read. That task should get the routing list
-from **Snowflake** instead (`routing_sf.load_routings()`: routings with group, GrC,
-description, deleted flag), apply the same skip rules (deleted, trial) and take the alt
-BOM from its own input. Not built yet - only when such a request comes up.
+`python production_version.py materials "<file>" [check|continue|fresh] [slow]`
+
+- Materials from the first sheet, column `Material` (all rows, `Action` ignored).
+- Routings + active alt BOMs from **Snowflake**, same rules as `pv_report.py`: every active
+  routing x every active alt BOM; deleted (DELKZ) / trial routings, trial alt BOMs, material
+  status E3 / deletion flag -> `SKIPPED`.
+- Snowflake pre-check: already in MKAL -> `SKIPPED - Production version exists (Snowflake, 0003)`.
+  Snowflake lags SAP ~20 min and there is no check in MM02, so a version created in the last
+  ~20 min is not seen.
+- Result sheet `Prod Version Result` in **that** file (first sheet unchanged).
 
 ---
 

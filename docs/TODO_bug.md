@@ -150,18 +150,34 @@ every active routing x every active alt BOM. Not possible today: `production_ver
 - Duplicate = existing version with **same group + GrC + alt BOM** -> SKIPPED. A routing can get one
   version per alt BOM.
 
-### F1 - Check for existing production versions  `TODO` (must be done before a real run)
-- **Today there is no duplicate check at all.** `read_versions()` (`production_version.py:75`)
-  reads only the version **number** (column 0) to find the next free number. Running twice, or on a
-  routing that already has a version, **creates a duplicate**. The chain doesn't notice because it
-  only works on BOMs it just created.
-- **Plan:** in MM02, after opening the version list, read number + group + GrC + alt BOM of every
-  existing version (once per material) and skip `(group, GrC, alt BOM)` that already exist:
-  `SKIPPED "Production version exists (0003)"`.
-- **Needs:** the column IDs of group / GrC / alt BOM in `wnd[1]/usr/tblSAPLMDIAT_MKAL_NEW` (only column
-  0 is known). A screenshot of the list or one recording is enough.
-- Why SAP and not Snowflake (MKAL): Snowflake lags about 20 min, so a version created in the last
-  run would not be seen. Snowflake MKAL may be used as a pre-check in `check` mode only.
+### F1 - Check for existing production versions  `REMOVED` 2026-11-27
+- **Why removed:** the MM02 overview list (`tblSAPLMDIAT_MKAL_NEW`) only has Version, Text,
+  Valid from, Valid to, Lock. Group / GrC / alt BOM are only on each version's Details screen, so
+  `version_columns()` could never find `PLNNR` / `ALNAL` / `STLAL` and every row FAILED
+  ("columns ... not found", seen on 5013310308 on 2026-11-26). Reading cell names also returned "".
+- **Now:** `read_version_numbers()` reads only column 0 (`ctxt[0,row]`) for the next number.
+  No duplicate check in SAP; `read_versions`, `ExistingVersion`, `find_existing`,
+  `close_version_list` and the `columns` command are gone. `materials` mode keeps its MKAL pre-check.
+- **If needed again (plan, not built):** open each existing version's detail view and read the
+  routing from there.
+  1. **Recording needed (once):** in MM02 -> MRP 4 -> production versions, with the Script
+     Recorder on: double-click the version cell of row `0001`, then close the detail popup
+     **without saving** (cancel / back). Paste the recorded lines - they give the double-click
+     target and the close button ID. Nothing else is needed.
+  2. **Open:** double-click the version cell `wnd[1]/usr/tblSAPLMDIAT_MKAL_NEW/ctxt[0,<row>]`.
+     Same as `routing.double_click()` (setFocus on the cell + `sendVKey(2)` = F2); reuse it.
+  3. **Read** in `wnd[2]` - expected to be the same field IDs that `enter_new_version()` types into:
+     `ctxt[0]` version (check it equals the clicked row, else stop), `ctxt[3]` routing group,
+     `txt[4]` group counter, `ctxt[6]` alt BOM.
+  4. **Close** `wnd[2]` without saving (ID from the recording), check `wnd[2]` is gone and the
+     list is back, then the next row. Scroll like `read_version_numbers()` does.
+  5. **Duplicate** = same group + GrC (`clean_counter`) + alt BOM -> `SKIPPED "Production version
+     exists (000X)"`, leave the list without Save (F12 twice, back to MM02).
+  - Cost: ~2-3 extra SAP steps per existing version, before every new version.
+  - Risks to test on demo data: the close must never save; an unexpected popup leaves the screen
+    in the wrong state (check the screen after every step, like the rest of the code).
+- Seen in MKAL 2026-11-27: 5013310308 / 1901 has 0003 with the same routing (M0133103 / 30) and
+  alt BOM 1 as 0002 - probably a duplicate, check in SAP.
 
 ### F2 - Routing filter compared with ROUTING (`checks/routing_condition`)
 `routing_sf.SQL_ROUTINGS` (this repo) vs `ROUTING/src/routing/data/routing.py`
@@ -182,13 +198,71 @@ every active routing x every active alt BOM. Not possible today: `production_ver
 To do for F: add the MARC filter (`MMSTA != 'E3'`, `LVORM` blank, `DW_SOFT_DELETE_FLAG = 0`).
 Decide whether a routing without active operations should get a production version.
 
-### F3 - Build (after F1)
-`python production_version.py materials <file>`:
-1. Read `Material`.
-2. Snowflake: `load_routings` + `SQL_ALT_BOMS`.
-3. Work list routing x active alt BOM (skip DELKZ / trial / E3).
-4. MM02 with the F1 check.
-5. `Prod Version Result` sheet in that file, with `check` / `continue` / `fresh` like phase 3.
+### F3 - Build  `DONE` 2026-11-19
+`python production_version.py materials "<file>" [check|continue|fresh] [slow]`:
+work list from the `pv_report.py` logic (Snowflake: routings, active alt BOMs, MKAL pre-check,
+material status E3 / LVORM), then MM02 with the F1 check. Result sheet `Prod Version Result` in
+that file. `check` tested on a copy of `add_routing_test.xlsx` (real Snowflake, no SAP).
+Still open from F2: routings without active operations are included (decide).
 
 **Lag:** routings the ROUTING tool changed in the last ~20 min (e.g. set inactive) still look active
 in Snowflake. The SAP-side check (F1) and the MM02 "Check" button (group / GrC valid) are the safety net.
+
+### F4 - Check warning now makes the row FAILED  `DONE` 2026-11-19  **assumption to verify**
+
+- **Was:** after `enter_new_version`, `process_production_version` set `SUCCESS` unconditionally and
+  only appended the warning to MESSAGE (`... saved. ... Check warning: <text>`). A version SAP had
+  **not** accepted was recorded as done - and because `keep_previous_success` keeps SUCCESS rows,
+  it was never retried, not even by `fresh`. Phase 2 then worked from a version that did not exist.
+- **Now:** if the `Check` button opens the warning popup (`wnd[3]`), the row is `FAILED` with
+  `Check warning: <text>. Version 0004 not confirmed - check in MM02, then run continue.`
+- **Deliberately unchanged:** the `Save` still runs, exactly as before. Only the recorded status
+  changed. **Since F1 was removed (2026-11-27) this is no longer self-healing:** if SAP created the
+  version anyway, `continue` creates it a second time. Check the row in MM02 first and set it to
+  SUCCESS by hand if the version exists. (The F1 notes below about `SKIPPED "Production version
+  exists"` describe the old behaviour.)
+
+#### The assumption this rests on
+
+**Every `wnd[3]` popup after `Check` is a real problem.** That is what the recording and the code
+comment say (group / group counter not valid), but it has **not** been confirmed against a real SAP
+screen. SAP may also use that popup for informational or harmless messages.
+
+**If the assumption is wrong**, the symptom is: rows come out `FAILED` with `Check warning: ...`
+although the version *was* created correctly. Since F1 was removed there is **no automatic signal
+for this** - a rerun would simply create a second version. You have to spot it in MM02, or after
+the ~20 min lag in `MKAL` (`pv_report.py` on the same file shows `EXISTS` for versions that are
+really there). A few of these is normal; **many** of them means this rule is too strict - and each
+one is a potential duplicate, so check before running `continue` over them.
+
+What to do then, in order of preference:
+
+1. **Classify the popup.** Collect the real texts from the `Check warning:` messages in
+   `Prod Version Result`, then treat only the genuinely bad ones as `FAILED` (keep a list of
+   harmless patterns, or read the popup's message type if SAP exposes one).
+2. **Verify after Save instead of interpreting the popup.** Written here on 2026-11-19 as a
+   `find_existing(read_versions(...))` call - that **cannot work**, and it is worth recording why:
+   it fails on exactly the limitation that killed F1. The MM02 overview list has no routing group /
+   GrC / alt BOM, so reading it back tells you only that *some* version exists, not that *your*
+   version points at the right routing. Two ways that would actually work:
+   - **Details screen:** after Save, reopen the list, select the new version number and open its
+     Details screen, then compare group / GrC / alt BOM there. Correct and immediate, but it is
+     several more screens per version and needs the Details element IDs recorded first.
+   - **Snowflake, after the lag:** re-run `pv_report.py` on the same file ~20 min later and compare
+     `EXISTS` / `TO CREATE` against the result sheet. Cheap and needs no new SAP steps, but it is a
+     separate check afterwards, not a guard during the run.
+3. **Revert**: in `process_production_version`, drop the `if warning:` block and put the warning
+   back on the end of the SUCCESS message. Only do this knowing it reintroduces the "recorded as
+   done but not in SAP" bug above.
+
+#### Related, still open
+
+`save_material` returns the status bar text but nobody checks `MessageType`, so a save that fails
+**without** a popup is still recorded as SUCCESS - the same bug as A7, in this script. Checking
+`MessageType` is now the **only** cheap guard left (option 2 above needs the Details screen), but it
+needs one real run to see which types SAP returns on a good save before it can be relied on.
+
+With F1 removed, nothing in SAP stops a duplicate any more: the single protection is the result
+sheet (SUCCESS rows are never created again), plus the Snowflake pre-check in `materials` mode,
+which can be up to ~20 min stale. So a `FAILED` row that SAP actually created is the one case that
+needs a human look before `continue`.
