@@ -8,8 +8,8 @@ COMPONENT_COL = "Component after"
 QUANTITY_COL = "BOM rate after"
 UNIT_COL = "Unit after"
 SCRAP_COL = "Component Scrap after"
-BASE_QTY_COL = "Base Qty after"
-BASE_QTY_FALLBACK_COL = "Base Qty"
+BASE_QTY_COL = "Base Qty"              # BOM header base quantity (CS01)
+BASE_QTY_FALLBACK_COL = "Base Qty after"
 ACTION_COL = "Action"           # optional: CREATE / CHANGE
 
 VALID_ACTIONS = ("CREATE", "CHANGE")
@@ -28,7 +28,7 @@ def decide_action(alt_bom, action_value):
 def read_boms(file_path):
     df = pd.read_excel(file_path, dtype=str)
 
-    # Base quantity column: "Base Qty after" or just "Base Qty"
+    # Base quantity column (entered in the BOM header): "Base Qty", else "Base Qty after"
     base_qty_col = BASE_QTY_COL if BASE_QTY_COL in df.columns else BASE_QTY_FALLBACK_COL
     required = [PARENT_COL, ALT_BOM_COL, COMPONENT_COL, QUANTITY_COL, UNIT_COL, SCRAP_COL, base_qty_col]
     missing = [c for c in required if c not in df.columns]

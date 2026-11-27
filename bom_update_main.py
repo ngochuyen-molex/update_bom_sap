@@ -1,8 +1,9 @@
 import os
 import time
-from connect import get_session, SAPConnectionError
+from connect import get_session, slow_from_args, SAPConnectionError
 from workbook import load_excel
 from bom import *
+from bom_create import enter_item          # same line entry as create BOM (L / component / qty / unit)
 
 from config import CHANGE_BOM_FILE as INPUT_FILE
 
@@ -21,7 +22,7 @@ def main():
         # --------------------------------------------------
         # Connect to SAP
         # --------------------------------------------------
-        session = get_session()
+        session = get_session(slow=slow_from_args())     # python bom_update_main.py slow
         print(f"Connected to SAP system {session.Info.SystemName}")
 
 
@@ -59,100 +60,109 @@ def main():
                     continue
 
                 # ------------------------------------------
-                # Check if there is anything to update
+                # What to do: ADD (no Component before / Item) or CHANGE
+                # See docs/change_bom_rate.md, section 0.
                 # ------------------------------------------
-                add_log(df, idx, "About to check for changes")
+                component_before = clean_component(row.get("Component before"))
+                component_after = clean_component(row.get("Component after"))
+                is_add = not component_before and not clean_item(row.get("Item"))
+                changes = what_changed(row)
+                scrap_after = clean_number(row.get(SCRAP_AFTER_COL)) or 0.0
 
-                if not has_changes(row):
+                if not is_add and not changes:
                     df.at[idx, "STATUS"] = "SKIPPED"
-                    df.at[idx, "MESSAGE"] = "Component and Qty unchanged"
-                    add_log(df, idx, "Skip - Component and Qty unchanged")
+                    df.at[idx, "MESSAGE"] = "Component, qty and scrap unchanged"
+                    add_log(df, idx, "Skip - Component, qty and scrap unchanged")
                     continue
+                if is_add and not component_after:
+                    raise ValueError("Component before and Component after are both blank.")
 
-                add_log(df, idx, "Changes detected")
+                add_log(df, idx, f"{'ADD' if is_add else 'CHANGE'}: {', '.join(sorted(changes)) or 'new line'}")
 
                 # ------------------------------------------
                 # Open BOM
                 # ------------------------------------------
                 add_log(df, idx, "About to open BOM")
-                add_log(df, idx, f"Excel Item value: {clean_text(row.get('Item'))!r}")
-
                 open_bom(
                     session=session,
                     material=row["Parent Material"],
                     alt_bom=row["Alternative BOM"],
                     component=row["Component before"],
                     item=row.get("Item"))
-               
                 add_log(df, idx, "BOM opened successfully")
+                done = []
 
-
-                # ------------------------------------------
-                # Find matching item
-                
-                # ------------------------------------------
-                add_log(df, idx, "About to find matching item")
-
-                # Item filled -> find by item; Item blank -> find by
-                # Component before. See docs/change_bom_rate.md, section 1.
-                target_item = row.get("Item")
-                if clean_item(target_item):
-                    match_method = "item number"
-                    search_value = clean_item(target_item)
-                    add_log(
-                        df,
-                        idx,
-                        f"Searching by {match_method}: {search_value}",
-                    )
-                    row_idx = find_item_row(
-                        session=session,
-                        target_item=target_item,
-                    )
+                if is_add:
+                    # ------------------------------------------
+                    # ADD a new line: L / component / qty / unit (+ scrap)
+                    # ------------------------------------------
+                    if component_in_bom(session, component_after):
+                        df.at[idx, "STATUS"] = "SKIPPED"
+                        df.at[idx, "MESSAGE"] = f"Component {component_after} already in BOM"
+                        add_log(df, idx, f"Skip - component {component_after} already in BOM")
+                        continue
+                    row_idx = first_empty_row(session)
+                    add_log(df, idx, f"Adding on empty visible row {row_idx}")
+                    enter_item(session, row_idx, component_after,
+                               row["BOM rate after"], row["Unit after"])
+                    press_enter(session)
+                    done.append(f"added {component_after} {clean_text(row['BOM rate after'])} "
+                                f"{clean_text(row['Unit after'])}")
+                    if scrap_after:
+                        row_idx = find_component_row(session, component_after)   # fresh row after Enter
+                        open_item_detail(session, row_idx)
+                        update_item_scrap(session, scrap_after)
+                        back_to_item_list(session)
+                        done.append(f"scrap {format_number(scrap_after)}")
+                    add_log(df, idx, "Line added")
                 else:
-                    match_method = "Component before"
-                    search_value = clean_component(row.get("Component before"))
-                    add_log(
-                        df,
-                        idx,
-                        f"Searching by {match_method}: {search_value}",
-                    )
-                    row_idx = find_component_row(
-                        session=session,
-                        target_component=row.get("Component before"),
-                    )
+                    # ------------------------------------------
+                    # CHANGE an existing line
+                    # Item filled -> find by item; Item blank -> find by
+                    # Component before. See docs/change_bom_rate.md, section 1.
+                    # ------------------------------------------
+                    add_log(df, idx, "About to find matching item")
+                    target_item = row.get("Item")
+                    if clean_item(target_item):
+                        match_method = "item number"
+                        row_idx = find_item_row(session=session, target_item=target_item)
+                    else:
+                        match_method = "Component before"
+                        row_idx = find_component_row(
+                            session=session, target_component=row.get("Component before"))
+                    add_log(df, idx, f"Matched SAP visible row {row_idx} using {match_method}")
 
-                add_log(
-                    df,
-                    idx,
-                    f"Matched SAP visible row {row_idx} using {match_method}",
-                )
+                    check_current_bom_status(session=session, row_idx=row_idx, excel_row=row)
+                    add_log(df, idx, "Component before matched")
 
-                # ------------------------------------------
-                # Validate SAP current values
-                # ------------------------------------------
-                add_log(df, idx, "About to validate current BOM values")
+                    # Only what changed is typed
+                    if "component" in changes:
+                        update_component(session=session, row_idx=row_idx,
+                                         component_after=row["Component after"])
+                        done.append(f"component {component_before} -> {component_after}")
+                    if "qty" in changes:
+                        update_quantity(session=session, row_idx=row_idx,
+                                        qty_after=row["BOM rate after"])
+                        done.append(f"qty {clean_text(row['BOM rate before'])} -> "
+                                    f"{clean_text(row['BOM rate after'])}")
+                    if "component" in changes or "qty" in changes:
+                        press_enter(session)                 # SAP checks the new values
+                        add_log(df, idx, "Component / qty entered")
 
-                check_current_bom_status(
-                    session=session,
-                    row_idx=row_idx,
-                    excel_row=row)
-
-                add_log(df, idx, "Component before and Qty before matched")
-
-                update_component(
-                    session=session,
-                    row_idx=row_idx,
-                    component_after=row["Component after"])
-
-                add_log(df, idx, "Component updated")
-
-                update_quantity(
-                    session=session,
-                    row_idx=row_idx,
-                    qty_after=row["BOM rate after"])
-
-                add_log(df, idx, "Quantity entered")
-
+                    if "scrap" in changes:
+                        # Item detail: check scrap before, enter scrap after, back
+                        row_idx = find_component_row(session, component_after or component_before)
+                        open_item_detail(session, row_idx)
+                        current = get_item_scrap(session)
+                        expected = clean_number(row.get(SCRAP_BEFORE_COL)) or 0.0
+                        if not numbers_equal(current, expected, 3):
+                            back_to_item_list(session)
+                            raise ValueError(f"Scrap mismatch. SAP={format_number(current)}, "
+                                             f"Excel before={format_number(expected)}. Nothing saved.")
+                        update_item_scrap(session, scrap_after)
+                        back_to_item_list(session)
+                        done.append(f"scrap {format_number(current)} -> {format_number(scrap_after)}")
+                        add_log(df, idx, "Scrap entered")
 
                 press_enter(session)
                 press_enter(session)
@@ -163,8 +173,8 @@ def main():
                 save_bom(session)
 
                 df.at[idx, "STATUS"] = "SUCCESS"
-                df.at[idx, "MESSAGE"] = "BOM saved successfully"
-                add_log(df, idx, "BOM saved successfully")
+                df.at[idx, "MESSAGE"] = "BOM saved: " + "; ".join(done)
+                add_log(df, idx, f"BOM saved successfully: {'; '.join(done)}")
 
             except Exception as e:
                 error_message = str(e)

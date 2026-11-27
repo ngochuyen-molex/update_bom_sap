@@ -18,42 +18,57 @@ FOR each row in dataframe:
             STATUS = "SKIPPED", MESSAGE = "Blank row"
             CONTINUE
 
-        # 2. Check if anything needs changing
-        IF Component before == Component after
-           AND BOM rate before == BOM rate after:
-            STATUS = "SKIPPED", MESSAGE = "Component and Qty unchanged"
+        # 2. ADD or CHANGE, and what changed
+        ADD    = Component before blank AND Item blank
+        CHANGE = otherwise
+        changes = {component if before != after, qty if rate before != after,
+                   scrap if Component Scrap before != after (blank = 0)}
+        IF CHANGE and no changes:
+            STATUS = "SKIPPED", MESSAGE = "Component, qty and scrap unchanged"
             CONTINUE
 
         # 3. Open BOM
         Open BOM (Parent Material, Alternative BOM, usage 1, plant 1901)
 
-        # 4. Find the BOM row                          -> see section 1
-        IF Item is filled:
-            row = Find row by Item number
-        ELSE:
-            row = Find row by Component before
-            (error if not found, or if found on more than one line)
-        # Both searches scroll safely               -> see section 2
-        # and return a visible row index            -> see section 3
+        IF ADD:
+            # 4a. New line
+            IF Component after already in the BOM:
+                STATUS = "SKIPPED", MESSAGE = "Component ... already in BOM"   (safe on reruns)
+                CONTINUE
+            row = first empty line (scroll to the end)
+            Type L / Component after / BOM rate after / Unit after   (same as create BOM)
+            Enter
+            IF Component Scrap after > 0: item detail -> scrap -> back   (section 4)
 
-        # 5. Validate current SAP data
-        Read current Component from SAP
-        IF SAP Component != Excel Component before:
-            raise error "Component mismatch"
+        ELSE CHANGE:
+            # 4b. Find the BOM row                      -> see section 1
+            IF Item is filled: row = Find row by Item number
+            ELSE:              row = Find row by Component before
+                               (error if not found, or if found on more than one line)
+            # Both searches scroll safely               -> see section 2
+            # and return a visible row index            -> see section 3
 
-        (Qty check: SAP Qty != Excel BOM rate before
-         -> currently DISABLED / commented out in bom.py)
+            # 5. Validate current SAP data
+            IF SAP Component != Excel Component before: raise "Component mismatch"
+            (Qty check: currently DISABLED / commented out in bom.py)
 
-        # 6. Update
-        Update Component  = Component after
-        Update Qty        = BOM rate after
+            # 6. Update only what changed
+            component changed -> type Component after
+            qty changed       -> type BOM rate after
+            Enter (if one of them was typed)
+            scrap changed     -> item detail (section 4):
+                                 SAP scrap != Component Scrap before -> back, raise "Scrap mismatch"
+                                 type Component Scrap after, Enter, back
+
+        # 7. Save
         Press Enter twice (confirm SAP messages)
         Wait 2 seconds
         Save BOM
 
-        STATUS = "SUCCESS", MESSAGE = "BOM saved successfully"
+        STATUS = "SUCCESS", MESSAGE = "BOM saved: <what was done>"
+            e.g. "BOM saved: qty 3500 -> 3682; scrap 0.6 -> 0.8" / "BOM saved: added 359810000 335- G"
 
-    EXCEPT any error (item not found, component mismatch, SAP error ...):
+    EXCEPT any error (item not found, component / scrap mismatch, SAP error ...):
         STATUS = "FAILED", MESSAGE = error text
         (continue with next row)
 
@@ -145,3 +160,25 @@ The script uses the position SAP actually lands on, not the requested one, becau
 ### Safety checks afterwards
 - If `visible_row` is not within the rows on screen, it raises an error.
 - It reads the component at `visible_row` again; if it does not match, it raises "No update was made". This way a wrong row is never changed.
+
+## 4. Item detail: component scrap (and adding a line)
+
+Component scrap is not in the item list; it is on the **item detail** screen of one item.
+
+| Step | SAP element | Function (`bom.py`) |
+|---|---|---|
+| Click the component description of the row | `tblSAPLCSDITCMAT/txt[3,<row>]` -> `setFocus` + F2 | `open_item_detail(session, row)` |
+| Item detail is open | `wnd[0]/usr/tabsTS_ITEM` (checked) | |
+| Read / type Component scrap (%) | `wnd[0]/usr/tabsTS_ITEM/tabpPHPT/ssub/2/3/txt[7]` | `get_item_scrap`, `update_item_scrap` (+ Enter) |
+| Back to the item list | F3, item list must be there again (checked) | `back_to_item_list` |
+
+- The row is searched **again** right before opening the detail (`find_component_row`), because
+  Enter / adding a line can re-render or scroll the table (section 2: never reuse old references).
+- **Scrap before is checked** on the detail screen: different from `Component Scrap before` ->
+  back, `FAILED "Scrap mismatch"`, nothing saved. Blank scrap = 0.
+- Not recorded yet (2026-11-26): the **click + F2** to open the detail and **F3** to go back. Both are
+  checked; if SAP behaves differently the row is `FAILED` before Save. Confirm with one `slow` run.
+
+**Adding a line** (`Component before` and `Item` blank): `component_in_bom` (already there ->
+`SKIPPED`), `first_empty_row` (scrolls to the end, first line without component), then
+`bom_create.enter_item` (L / component / qty in SAP minus format / unit) - the same entry as create BOM.

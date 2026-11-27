@@ -18,7 +18,7 @@ import sys
 import time
 from connect import get_session, slow_from_args, SAPConnectionError
 from bom import save_bom, press_enter
-from bom_create import open_cs01, open_bom_cs01, enter_items, get_created_alt_bom
+from bom_create import open_cs01, open_bom_cs01, enter_items, get_created_alt_bom, enter_base_quantity
 from reader import read_boms, validate_boms
 from utils import clean_component, clean_text
 from workbook import (CHAIN_FILE, PARENT_COL, ALT_BOM_COL, CREATED_ALT_BOM_COL,
@@ -85,6 +85,7 @@ def create_bom(session, bom):
     enter_items(session, bom.items)
     press_enter(session)            # confirm item entries / warnings
     press_enter(session)
+    enter_base_quantity(session, bom.base_qty)   # header: Base Qty from Excel
     time.sleep(2)
     save_bom(session)
     bom.status = "SUCCESS"

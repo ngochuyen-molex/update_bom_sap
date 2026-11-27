@@ -29,45 +29,131 @@ CREATE_BOM.xlsx
 Each phase only works on the rows the previous phase finished. A row that is `SUCCESS` is
 never processed again, so a rerun is always safe.
 
-## Quick start
+## How to run
+
+### Before every run
+1. Open a terminal in VS Code (**Terminal -> New Terminal**) and go to the project folder:
+   ```powershell
+   cd C:\Users\nguyeb3\Downloads\SAP_automation\change_bom
+   ```
+2. **Close the Excel file** the script writes to (if it's open, the script asks `[s]` save + close it /
+   `[r]` retry / `[q]` stop).
+3. SAP Logon with M04: the script uses the open session or opens one. Snowflake may open a browser
+   window for the Koch ID login - that's normal.
+4. Rule of thumb: **`check` first** (no SAP), look at the result sheet, then the real run. Add `slow` to
+   watch the first rows, stop with Ctrl+C, then `continue` without `slow`.
+
+Options can be combined in any order, e.g. `python routing_main.py continue slow`.
+Paths with spaces need quotes: `"C:\...\add_routing_test - Copy.xlsx"`.
+
+### A. Full chain - all three phases (file: `config.CHAIN_FILE`, today `CREATE_BOM.xlsx`)
 
 ```powershell
-cd C:\Users\nguyeb3\Downloads\SAP_automation\change_bom
+python run_all.py check          # all 3 phases without SAP: build + validate every work list
+python run_all.py                # phase 1 -> 2 -> 3 in SAP, one after the other
+python run_all.py slow           # same, waiting after every SAP action
+python run_all.py from=2         # start at phase 2 (skip phase 1), e.g. after fixing a problem
+python run_all.py from=3         # only phase 3
+python run_all.py from=2 check   # phases 2 + 3 without SAP
+```
+`run_all.py` starts phase 2 and 3 with `fresh` (rebuild, SUCCESS rows kept) and stops when a phase has
+no SUCCESS rows for the next one. FAILED rows don't stop it - fix them and rerun.
 
-python run_all.py check        # all three phases, no SAP: build + validate the work lists
-python run_all.py              # all three phases in SAP, one after the other
+### B. One phase only
+
+**Phase 1 - create BOM (CS01)**, reads `Sheet1`, writes result columns into `Sheet1`:
+```powershell
+python bom_create_main.py check     # validate Sheet1, write PENDING / SKIPPED / FAILED, no SAP
+python bom_create_main.py           # create the PENDING BOMs
+python bom_create_main.py slow      # same, slowly
+```
+A rerun always continues: SUCCESS BOMs are never created again (no `continue` / `fresh` needed).
+
+**Phase 2 - assign components (CA02)**, reads `Sheet1` (SUCCESS rows) + Snowflake, writes `Routing Result`:
+```powershell
+python routing_main.py check        # work list -> Routing Result, no SAP
+python routing_main.py              # first run: work list + assign in SAP
+python routing_main.py continue     # carry on with Routing Result (PENDING + FAILED), no Snowflake
+python routing_main.py fresh        # rebuild Routing Result from Sheet1 (SUCCESS rows kept)
+python routing_main.py fresh check  # rebuild, no SAP
 ```
 
-Or run the phases one by one (same thing, more control):
+**Phase 3 - production version (MM02)**, reads `Routing Result`, writes `Prod Version Result`:
+```powershell
+python production_version.py check      # work list -> Prod Version Result, no SAP
+python production_version.py            # first run: create the PENDING versions
+python production_version.py continue   # carry on (PENDING + FAILED)
+python production_version.py fresh      # rebuild from Routing Result (SUCCESS rows kept)
+```
+No duplicate check in MM02 (the version list has no routing / alt BOM columns): the new version is
+the highest number + 1. SUCCESS rows are never created again, so reruns don't duplicate.
+
+If a result sheet already exists, a normal run stops and tells you to use `continue` or `fresh`
+(so earlier progress is never overwritten by accident).
+
+### C. Component assignment for existing BOMs (`altbom` task, file `config.ALTBOM_FILE`)
+
+All active alt BOMs from Snowflake, writes `Result` + `Preview` into that file:
+```powershell
+python routing_main.py altbom check      # work list -> Result + Preview, no SAP
+python routing_main.py altbom            # first run: work list + assign in SAP
+python routing_main.py altbom continue   # carry on with Result, no Snowflake
+python routing_main.py altbom fresh      # rebuild (SUCCESS rows kept)
+```
+Don't use it for BOMs created less than ~20 min ago (Snowflake lag) - use phase 2 instead.
+
+### D. Production versions for any material list (standalone, no chain)
+
+Any file whose **first sheet has a `Material` column** (e.g. `add_routing_test.xlsx`). Every active
+routing x every active alt BOM from Snowflake; result sheet `Prod Version Result` in that file.
+```powershell
+python pv_report.py "C:\Users\nguyeb3\Downloads\add_routing_test.xlsx"
+#   read-only preview -> add_routing_test_pv_report.xlsx (Plan / Routings / Prod Versions / Materials)
+
+python production_version.py materials "C:\Users\nguyeb3\Downloads\add_routing_test.xlsx" check
+python production_version.py materials "C:\Users\nguyeb3\Downloads\add_routing_test.xlsx" slow
+python production_version.py materials "C:\Users\nguyeb3\Downloads\add_routing_test.xlsx" continue
+python production_version.py materials "C:\Users\nguyeb3\Downloads\add_routing_test.xlsx" fresh
+```
+Duplicates are skipped from Snowflake (MKAL) when the list is built (`exists (Snowflake, 0003)`);
+versions created in SAP in the last ~20 min are not seen. Duplicate materials in the file are
+read once. Running `pv_report.py` again **overwrites** the `_pv_report.xlsx` file.
+
+### E. Single tests (one hard-coded item, no Excel)
 
 ```powershell
-python bom_create_main.py check         # 1. validate the source
-python bom_create_main.py              #    create BOMs (a rerun continues)
-
-python routing_main.py check           # 2. routing work list -> Routing Result
-python routing_main.py                 #    assign components
-python routing_main.py continue        #    after a break / for FAILED rows
-
-python production_version.py check     # 3. routing list from Routing Result
-python production_version.py           #    create production versions
-python production_version.py continue  #    after a break / for FAILED rows
+python routing.py slow                  # one routing x alt BOM in CA02 (values in routing.py)
+python production_version.py test slow  # one production version in MM02 (values in production_version.py)
 ```
+
+### F. Standalone tools (input file in `config.py`)
+
+```powershell
+python unmerge_excel.py                 # UNMERGE_FILE: unmerge cells + fill down (prepare a source file)
+python bom_update_main.py               # CHANGE_BOM_FILE: change component / quantity / scrap, or add a line, in CS02
+python bom_update_main.py slow          #    same, slowly (use for the first run)
+python update_baseqty.py                # BASE_QTY_FILE: change header base quantity in CS02
+python update_workcenter_efficiency.py  # WORKCENTER_FILE: work center efficiency / utilization in CR02
+```
+These take no options (no `check` / `continue`), except `slow` for `bom_update_main.py`.
+`bom_update_main.py`: `Component before` blank = **add** the line; otherwise only the changed fields
+(component / qty / scrap) are typed. Details: [`docs/change_bom_rate.md`](docs/change_bom_rate.md).
 
 ## Options
 
-| Option | Meaning |
-|---|---|
-| *(none)* | do the work in SAP |
-| `check` | build / validate and write the result sheet, **no SAP** |
-| `continue` (`retry`) | process `PENDING` / `FAILED` rows of the result sheet (phase 2: no Snowflake) |
-| `fresh` | rebuild the work list although a result sheet exists (`SUCCESS` rows are kept) |
-| `slow` | wait after every SAP action - use when a screen is missed |
-| `from=2` \| `from=3` | `run_all.py` only: start at that phase |
-| `altbom` | `routing_main.py` only: the second task (see below) |
-| `test` | `production_version.py` only: one hard-coded version, no Excel |
+| Option | Works with | Meaning |
+|---|---|---|
+| *(none)* | all | do the work in SAP |
+| `check` | run_all, all 3 phases, altbom, materials | build / validate and write the result sheet, **no SAP** |
+| `continue` (`retry`) | phase 2, phase 3, altbom, materials | process `PENDING` / `FAILED` rows of the result sheet (phase 2 / altbom: no Snowflake) |
+| `fresh` | phase 2, phase 3, altbom, materials | rebuild the work list although a result sheet exists (`SUCCESS` rows are kept) |
+| `slow` | run_all, all 3 phases, altbom, materials, tests, `bom_update_main.py` | wait after every SAP action - use when a screen is missed |
+| `from=2` \| `from=3` | `run_all.py` | start at that phase |
+| `altbom` | `routing_main.py` | the second routing task (section C) |
+| `materials "<file>"` | `production_version.py` | production versions for a material list (section D) |
+| `test` | `production_version.py` | one hard-coded version, no Excel |
 
-Not every option applies to every phase - the full matrix is in
-[`docs/workflow.md`](docs/workflow.md) section 1.
+The full matrix per phase is in [`docs/workflow.md`](docs/workflow.md) section 1.
 
 ## Status values
 
@@ -99,7 +185,7 @@ from the work list with no error. Details: [`docs/workflow.md`](docs/workflow.md
 
 | Script | Does | Input (in `config.py`) |
 |---|---|---|
-| `bom_update_main.py` | change component / quantity in CS02 | `CHANGE_BOM_FILE` |
+| `bom_update_main.py` | change component / quantity / scrap, or add a line, in CS02 | `CHANGE_BOM_FILE` |
 | `update_baseqty.py` | change the header base quantity in CS02 | `BASE_QTY_FILE` |
 | `update_workcenter_efficiency.py` | work center efficiency / utilization in CR02 | `WORKCENTER_FILE` |
 | `unmerge_excel.py` | unmerge cells and fill a source file down | `UNMERGE_FILE` |

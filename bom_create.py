@@ -53,6 +53,25 @@ def get_created_alt_bom(session):
     return session.findById("wnd[0]/usr/ssub/1/txt[2]").text.strip()
 
 # ============================================================
+# HEADER (base quantity)
+# ============================================================
+# Same header screen as CS02 (bom.open_bom_header / bom.update_base_quantity).
+# Not verified in CS01 by a recording yet: if an id differs, the BOM fails before Save.
+HEADER_BUTTON_ID = "wnd[0]/tbar[1]/btn[6]"
+BASE_QTY_ID = "wnd[0]/usr/tabsTS_HEAD/tabpKHPT/ssub/2/3/txt[2]"
+
+def enter_base_quantity(session, base_qty):
+    # Header -> base quantity -> Enter. Called after the items, before Save.
+    press_button(session, HEADER_BUTTON_ID, "open BOM header")
+    field = session.findById(BASE_QTY_ID, False)
+    if field is None:
+        status = session.findById("wnd[0]/sbar").text
+        raise RuntimeError(f"Base quantity field {BASE_QTY_ID} not found. SAP status: '{status}'")
+    field.text = format_quantity(base_qty)
+    print(f"Base quantity = {format_quantity(base_qty)}")
+    press_enter(session)
+
+# ============================================================
 # ITEM TABLE
 # ============================================================
 def format_quantity(value):

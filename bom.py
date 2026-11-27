@@ -55,6 +55,61 @@ def scroll_bom_table(session, position):
 
 def open_bom_header(session):
     session.findById("wnd[0]/tbar[1]/btn[6]").press()
+
+# ============================================================
+# ITEM DETAIL (component scrap) + ADD LINE
+# ============================================================
+ITEM_DETAIL_ID = "wnd[0]/usr/tabsTS_ITEM"                                 # item detail screen
+ITEM_SCRAP_ID = "wnd[0]/usr/tabsTS_ITEM/tabpPHPT/ssub/2/3/txt[7]"         # Basic data: Component scrap (%)
+DESCRIPTION_COL = "txt[3,{row}]"                                          # component description in the item list
+SCRAP_BEFORE_COL = "Component Scrap before"
+SCRAP_AFTER_COL = "Component Scrap after"
+
+def format_number(value):
+    # 0.6 -> "0.6", 2.0 -> "2" (scrap is never negative)
+    number = clean_number(value) or 0.0
+    return f"{number:.3f}".rstrip("0").rstrip(".")
+
+def open_item_detail(session, row_idx):
+    # Click the component description of the row, then F2 (choose = double-click).
+    # Not recorded yet: if this does not open the item detail, the row FAILS before Save.
+    session.findById(f"{BOM_TABLE_ID}/{DESCRIPTION_COL.format(row=row_idx)}").setFocus()
+    session.findById("wnd[0]").sendVKey(2)
+    if session.findById(ITEM_DETAIL_ID, False) is None:
+        raise RuntimeError(f"Item detail not opened for row {row_idx}. "
+                           f"SAP status: '{get_component_status_bar_text(session)}'")
+
+def get_item_scrap(session):
+    return clean_number(session.findById(ITEM_SCRAP_ID).text) or 0.0     # blank = 0
+
+def update_item_scrap(session, scrap):
+    session.findById(ITEM_SCRAP_ID).text = format_number(scrap)
+    press_enter(session)
+
+def back_to_item_list(session):
+    # Back (F3) from the item detail to the item list. Not recorded yet: checked below.
+    session.findById("wnd[0]").sendVKey(3)
+    if session.findById(BOM_TABLE_ID, False) is None:
+        raise RuntimeError("Did not get back to the item list after the item detail. "
+                           f"SAP status: '{get_component_status_bar_text(session)}'")
+
+def first_empty_row(session):
+    # Visible row index of the first line without component (scrolls to the end of the table)
+    table = get_bom_item_table(session)
+    total_rows, visible_rows = int(table.RowCount), int(table.VisibleRowCount)
+    first_row = scroll_bom_table(session, max(0, total_rows - visible_rows))
+    for row_idx in range(min(visible_rows, total_rows - first_row)):
+        if get_component(session, row_idx) == "":
+            return row_idx
+    raise RuntimeError("No empty line in the item table to add a component")
+
+def component_in_bom(session, component):
+    # True if the component is already on a line of the open BOM (scroll-safe search)
+    try:
+        find_component_row(session, component)
+        return True
+    except ValueError as e:
+        return "matches multiple" in str(e)
 # ============================================================
 # READ CURRENT SAP VALUES
 # ============================================================
@@ -194,18 +249,22 @@ def is_blank_row(row):
 # VALIDATION BEFORE UPDATE
 # ============================================================
 
+def what_changed(excel_row):
+    # {"component", "qty", "scrap"}: what differs between the before and after columns.
+    # Scrap blank = 0. Missing scrap columns (older files) -> scrap is not compared.
+    changes = set()
+    if clean_component(excel_row["Component before"]) != clean_component(excel_row["Component after"]):
+        changes.add("component")
+    if not numbers_equal(excel_row["BOM rate before"], excel_row["BOM rate after"]):
+        changes.add("qty")
+    if SCRAP_BEFORE_COL in excel_row.index and SCRAP_AFTER_COL in excel_row.index:
+        if not numbers_equal(clean_number(excel_row[SCRAP_BEFORE_COL]) or 0,
+                             clean_number(excel_row[SCRAP_AFTER_COL]) or 0, 3):
+            changes.add("scrap")
+    return changes
+
 def has_changes(excel_row):
-    component_before = clean_component(excel_row["Component before"])
-    component_after = clean_component(excel_row["Component after"])
-
-    component_changed = component_before != component_after
-
-    qty_before = excel_row["BOM rate before"]
-    qty_after = excel_row["BOM rate after"]
-
-    qty_changed = not numbers_equal(qty_before, qty_after)
-
-    return component_changed or qty_changed
+    return bool(what_changed(excel_row))
 
 def validate_excel_row_has_required_data(excel_row):
     required_columns = [
