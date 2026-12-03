@@ -139,6 +139,16 @@ These take no options (no `check` / `continue`), except `slow` for `bom_update_m
 `bom_update_main.py`: `Component before` blank = **add** the line; otherwise only the changed fields
 (component / qty / scrap) are typed. Details: [`docs/change_bom_rate.md`](docs/change_bom_rate.md).
 
+### G. Validate created / changed BOMs (read only, Snowflake)
+
+```powershell
+python bom_validate.py create            # CHAIN_FILE: full BOM vs SAP (components, qty, unit, scrap, base qty)
+python bom_validate.py change            # CHANGE_BOM_FILE: only the requested lines vs SAP
+python bom_validate.py change "C:\Users\nguyeb3\Downloads\CHANGE_BOM.xlsx"
+```
+Checks `SUCCESS` rows only, writes sheet `Validation Result` (CHECK = OK / MISMATCH / MISSING / EXTRA /
+NOT YET VISIBLE). Run it ~20 min after the SAP run (Snowflake lag).
+
 ## Options
 
 | Option | Works with | Meaning |
