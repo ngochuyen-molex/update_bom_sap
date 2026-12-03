@@ -1,0 +1,8 @@
+# Direct dependencies (same as pyproject.toml). Install with:
+#   pip install -e .[sap,dev]      (or: pip install -r requirements.txt)
+pandas>=2.2
+openpyxl
+python-dotenv
+snowflake-connector-python
+pywin32
+pytest

@@ -1,3 +1,9 @@
 *.vbs
 __pycache__/
 .gitignore/
+*.pyc
+*.egg-info/
+.venv/
+.env
+~$*.xlsx
+.cortex/
