@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "change_bom"
 version = "0.1.0"
-description = "SAP BOM automation (CS01 / CS02 / CR02) with Snowflake validation"
+description = "SAP BOM automation (CS01 / CS02) with Snowflake validation"
 requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.2",

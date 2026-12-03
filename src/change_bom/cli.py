@@ -2,7 +2,6 @@
 
     change-bom create FILE [--dry-run] [--rows 5-12] [--slow]     CS01: create the BOMs of a create file
     change-bom change FILE [--dry-run] [--rows 5-12] [--slow]     CS02: change / add lines, base qty
-    change-bom workcenter FILE [--dry-run] [--rows 5-12] [--slow] CR02: efficiency / utilization
     change-bom check bom-create FILE                              Snowflake: validate created BOMs
     change-bom check bom-change FILE                              Snowflake: validate changed lines
     change-bom unmerge FILE [-o OUT]                              prepare a source file
@@ -18,7 +17,7 @@ import traceback
 from change_bom.core.excel import ask_path, clean_path
 from change_bom.model.enums import Action
 
-RUN_COMMANDS = {"create": Action.CREATE, "change": Action.CHANGE, "workcenter": Action.WORK_CENTER}
+RUN_COMMANDS = {"create": Action.CREATE, "change": Action.CHANGE}
 CHECKS = {"bom-create": "create", "bom-change": "change"}
 
 
@@ -34,7 +33,7 @@ def parse_rows(text):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="change-bom", description="SAP BOM automation (CS01 / CS02 / CR02)")
+    parser = argparse.ArgumentParser(prog="change-bom", description="SAP BOM automation (CS01 / CS02)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     for name, action in RUN_COMMANDS.items():

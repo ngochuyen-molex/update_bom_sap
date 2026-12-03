@@ -15,7 +15,6 @@ SAP_CONNECTION_NAME = os.getenv("SAP_CONNECTION_NAME", "M04 [SSO]")     # entry 
 # Default input files (the CLI takes / asks for a file; these are used when none is given)
 CHAIN_FILE = os.getenv("CHAIN_FILE", r"C:\Users\nguyeb3\Downloads\CREATE_BOM.xlsx")
 CHANGE_BOM_FILE = os.getenv("CHANGE_BOM_FILE", r"C:\Users\nguyeb3\Downloads\CHANGE_BOM_list.xlsx")
-WORKCENTER_FILE = os.getenv("WORKCENTER_FILE", r"C:\Users\nguyeb3\Downloads\Set MU APS.xlsx")
 
 # Max values per IN (...) list in one query
 BATCH_SIZE = 500

@@ -4,7 +4,7 @@
 # One workbook for the chain create BOM -> assign components -> production version
 CHAIN_FILE = r"C:\Users\nguyeb3\Downloads\CREATE_BOM.xlsx"
 ALTBOM_FILE = r"C:\Users\nguyeb3\Downloads\md_assign_component.xlsx"       # routing_main.py altbom
-
+WORKCENTER_FILE = r"C:\Users\nguyeb3\Downloads\Set MU APS.xlsx"             # update_workcenter_efficiency.py
 
 # ---------- SAP ----------
 SAP_CONNECTION_NAME = "M04 [SSO]"     # entry name in SAP Logon

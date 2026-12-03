@@ -253,7 +253,7 @@ the file, so a crash can't leave the workbook half-written.
 | `config.py` | **all input file paths and fixed SAP values** (connection, plant, BOM usage, Snowflake connection, `SAVE_EVERY`) - change them here only |
 | `workbook.py` | sheet names, shared column names, sheet order, safe write of result sheets; re-exports `CHAIN_FILE` from `config.py` |
 | `run_all.py` | runs phases 1, 2, 3 one after the other on `CHAIN_FILE` |
-| `src/change_bom/` | phase 1 (`change-bom create`) + BOM change / work center / validation; package with tests, layers like ROUTING |
+| `src/change_bom/` | phase 1 (`change-bom create`) + BOM change / validation; package with tests, layers like ROUTING |
 | `routing_main.py`, `routing.py`, `routing_sf.py` | phase 2 (+ task altbom) |
 | `production_version.py` | phase 3 |
 | `models.py` | `Routing`, `ProductionVersion` |

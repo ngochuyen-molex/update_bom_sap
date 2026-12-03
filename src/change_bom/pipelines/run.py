@@ -12,7 +12,7 @@
 from dataclasses import dataclass, field
 
 from change_bom.model.enums import PHASES, Action
-from change_bom.model.requests import InputError, change_requests, create_requests, work_center_requests
+from change_bom.model.requests import InputError, change_requests, create_requests
 from change_bom.model.result import StepResult
 from change_bom.model.row_state import InvalidRow, RowState
 from change_bom.pipelines import recipes as recipe_book
@@ -20,8 +20,7 @@ from change_bom.pipelines.workbook import PENDING, RequestWorkbook
 from change_bom.sap.session import SapSkip
 from change_bom.steps.base import Context
 
-READERS = {Action.CREATE: create_requests, Action.CHANGE: change_requests,
-           Action.WORK_CENTER: work_center_requests}
+READERS = {Action.CREATE: create_requests, Action.CHANGE: change_requests}
 
 
 @dataclass

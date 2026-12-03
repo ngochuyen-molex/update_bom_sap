@@ -128,13 +128,12 @@ python routing.py slow                  # one routing x alt BOM in CA02 (values 
 python production_version.py test slow  # one production version in MM02 (values in production_version.py)
 ```
 
-### F. BOM change, work center, unmerge (`change-bom`, not part of the chain)
+### F. BOM change, unmerge (`change-bom`, not part of the chain)
 
 ```powershell
 change-bom change FILE --dry-run        # change file: check + Plan sheet, no SAP
 change-bom change FILE --slow           # CS02: component / qty / scrap, add a line, header base qty
 change-bom change FILE --rows 5-12      # only these Excel rows
-change-bom workcenter FILE              # CR02: efficiency (ME) / utilization (MU)
 change-bom unmerge FILE                 # unmerge cells + fill down -> FILE_unmerged.xlsx
 change-bom --help                       # all commands and options
 ```
@@ -200,8 +199,9 @@ from the work list with no error. Details: [`docs/workflow.md`](docs/workflow.md
 
 | Where | What |
 |---|---|
-| `src/change_bom/` | BOM work (CS01 / CS02), work center (CR02), BOM validation - package with tests (`pytest`), same layers as the ROUTING repo: `core/`, `model/`, `sap/`, `steps/`, `pipelines/`, `data/`, `checks/`, `cli.py` |
+| `src/change_bom/` | BOM work (CS01 / CS02) and BOM validation - package with tests (`pytest`), same layers as the ROUTING repo: `core/`, `model/`, `sap/`, `steps/`, `pipelines/`, `data/`, `checks/`, `cli.py` |
 | root `*.py` | routing (CA02) + production version (MM02) scripts and `run_all.py`; frozen, ROUTING takes them over |
+| `update_workcenter_efficiency.py` | standalone, not BOM work: work center efficiency (ME) / utilization (MU) in CR02, input `WORKCENTER_FILE` in `config.py`: `python update_workcenter_efficiency.py` |
 
 `change-bom` edits the file in place (other sheets kept) and adds a `Plan` and a `Run log` sheet.
 

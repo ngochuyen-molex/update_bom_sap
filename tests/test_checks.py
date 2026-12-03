@@ -6,7 +6,6 @@ from change_bom.checks import bom_validate as v
 from change_bom.cli import build_parser, main, parse_rows
 from change_bom.data.bom import COLUMNS, bom_items, gui_unit
 from change_bom.model.enums import Action
-from change_bom.model.requests import work_center_requests
 from change_bom.pipelines import run as runner
 from change_bom.sap import elements as el
 from change_bom.sap.session import SapSession
@@ -112,32 +111,6 @@ def test_validate_run_writes_result_sheet(tmp_path):
     assert book.sheetnames == ["Sheet1", v.RESULT_SHEET]
     assert book["Sheet1"].cell(2, 1).value == "5013310308"                # request sheet untouched
 
-
-# ---------------------------------------------------------------- work center
-def test_work_center_requests_and_run(tmp_path):
-    rows = [(2, {"Work_Center": "MF50-10", "ME": 95.0, "MU": None}),
-            (3, {"Work_Center": "MF50-03", "ME": None, "MU": None}),
-            (4, {"Work_Center": None, "ME": 90, "MU": 80})]
-    requests, errors = work_center_requests(rows)
-    assert [(r.work_center, r.efficiency, r.utilization) for r in requests] == [("MF50-10", "95", ""),
-                                                                               ("MF50-03", "", "")]
-    assert errors[0].excel_rows == [4]
-
-    book = Workbook()
-    book.active.append(["Work_Center", "ME", "MU"])
-    for _, values in rows:
-        book.active.append([values["Work_Center"], values["ME"], values["MU"]])
-    path = tmp_path / "wc.xlsx"
-    book.save(path)
-    texts = {el.CR02_WORK_CENTER: "", el.CR02_TAB_CAPACITY: "", el.CR02_BTN_CAPACITY: "", "wnd[1]": "",
-             el.CR02_EFFICIENCY: "", el.CR02_UTILIZATION: "", el.CR02_POPUP_OK: "", el.BTN_SAVE: ""}
-    fake = FakeSap(texts=texts, status=("S", "Work center changed"))
-    runner.run(path, Action.WORK_CENTER, ctx=Context(sap=SapSession(fake), sf=object()), ask=False)
-    sheet = load_workbook(path).worksheets[0]
-    status = [sheet.cell(r, 4).value for r in range(2, 5)]
-    assert status == ["SUCCESS", "SKIPPED", "FAILED"]
-    assert fake.elements[el.CR02_EFFICIENCY].text == "95" and fake.elements[el.CR02_UTILIZATION].text == ""
-    assert "Updated ME; left blank MU unchanged" in sheet.cell(2, 5).value
 
 
 # ---------------------------------------------------------------- CLI

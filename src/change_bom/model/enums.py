@@ -4,7 +4,6 @@ from enum import Enum
 class Action(str, Enum):
     CREATE = "Create"               # CS01, the create file (one row per component, grouped per BOM)
     CHANGE = "Change"               # CS02, the change file (one row per BOM line)
-    WORK_CENTER = "Work center"     # CR02, the work center file (efficiency / utilization)
 
     @classmethod
     def parse(cls, value):

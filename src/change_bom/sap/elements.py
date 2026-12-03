@@ -1,7 +1,6 @@
 """SAP GUI scripting element ids, one place (same idea as ROUTING sap/elements.py).
 
-Taken from the SAP_automation/change_bom recordings (bom.py, bom_create.py,
-update_workcenter_efficiency.py). `NOT RECORDED` = written by hand, the step checks the screen
+Taken from the SAP_automation/change_bom recordings (bom.py, bom_create.py). `NOT RECORDED` = written by hand, the step checks the screen
 after using it and fails before Save if it is wrong.
 """
 
@@ -38,10 +37,3 @@ ITEM_SCRAP = "wnd[0]/usr/tabsTS_ITEM/tabpPHPT/ssub/2/3/txt[7]"           # Basic
 BTN_HEADER = "wnd[0]/tbar[1]/btn[6]"
 BASE_QTY = "wnd[0]/usr/tabsTS_HEAD/tabpKHPT/ssub/2/3/txt[2]"            # CS01: NOT RECORDED (checked)
 
-# ------------------------------------------------------------ CR02 work center
-CR02_WORK_CENTER = "wnd[0]/usr/ctxt[1]"
-CR02_TAB_CAPACITY = "wnd[0]/usr/tabsTAXI_TABSTRIP_OVERVIEW/tabpKAUE"
-CR02_BTN_CAPACITY = "wnd[0]/usr/tabsTAXI_TABSTRIP_OVERVIEW/tabpKAUE/ssub/2/3/sub/2/3/2/btn[5]"
-CR02_EFFICIENCY = "wnd[1]/usr/txt[3]"
-CR02_UTILIZATION = "wnd[1]/usr/txt[5]"
-CR02_POPUP_OK = "wnd[1]/tbar[0]/btn[0]"

@@ -1,12 +1,10 @@
 """The only place that decides which steps a request gets (same idea as ROUTING pipelines/recipes.py)."""
 from change_bom.model.enums import PHASES, Action
 from change_bom.steps.bom import ChangeBom, CreateBom
-from change_bom.steps.workcenter import UpdateWorkCenter
 
 RECIPES = {
     Action.CREATE: [CreateBom()],
     Action.CHANGE: [ChangeBom()],
-    Action.WORK_CENTER: [UpdateWorkCenter()],
 }
 
 
