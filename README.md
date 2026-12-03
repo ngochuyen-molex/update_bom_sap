@@ -15,14 +15,14 @@ Three phases, **one workbook** (`config.CHAIN_FILE`, today `CREATE_BOM.xlsx`):
 
 ```
 CREATE_BOM.xlsx
-├─ Sheet1               source (you) + phase 1 result columns   bom_create_main.py
+├─ Sheet1               source (you) + phase 1 result columns   change-bom create
 ├─ Routing Result       phase 2                                  routing_main.py
 └─ Prod Version Result  phase 3                                  production_version.py
 ```
 
 | Phase | Script | SAP | Snowflake | Writes |
 |---|---|---|---|---|
-| 1 Create BOM | `bom_create_main.py` | CS01 | no | result columns in `Sheet1` |
+| 1 Create BOM | `change-bom create` (`src/change_bom`) | CS01 | no | result columns in `Sheet1` |
 | 2 Assign components | `routing_main.py` | CA02 | routings + op 0030 WC | `Routing Result` |
 | 3 Production version | `production_version.py` | MM02 | no | `Prod Version Result` |
 
@@ -42,6 +42,8 @@ never processed again, so a rerun is always safe.
    window for the Koch ID login - that's normal.
 4. Rule of thumb: **`check` first** (no SAP), look at the result sheet, then the real run. Add `slow` to
    watch the first rows, stop with Ctrl+C, then `continue` without `slow`.
+5. BOM commands (`change-bom ...`): either install once with `pip install -e .[sap,dev]`, or use
+   `python -m change_bom.cli ...` after `$env:PYTHONPATH = 'src'` in the terminal. `run_all.py` needs neither.
 
 Options can be combined in any order, e.g. `python routing_main.py continue slow`.
 Paths with spaces need quotes: `"C:\...\add_routing_test - Copy.xlsx"`.
@@ -63,9 +65,9 @@ no SUCCESS rows for the next one. FAILED rows don't stop it - fix them and rerun
 
 **Phase 1 - create BOM (CS01)**, reads `Sheet1`, writes result columns into `Sheet1`:
 ```powershell
-python bom_create_main.py check     # validate Sheet1, write PENDING / SKIPPED / FAILED, no SAP
-python bom_create_main.py           # create the PENDING BOMs
-python bom_create_main.py slow      # same, slowly
+change-bom create "C:\Users\nguyeb3\Downloads\CREATE_BOM.xlsx" --dry-run   # check + Plan sheet, no SAP
+change-bom create "C:\Users\nguyeb3\Downloads\CREATE_BOM.xlsx"             # create the BOMs not done yet
+change-bom create "C:\Users\nguyeb3\Downloads\CREATE_BOM.xlsx" --slow      # same, slowly
 ```
 A rerun always continues: SUCCESS BOMs are never created again (no `continue` / `fresh` needed).
 
@@ -126,25 +128,27 @@ python routing.py slow                  # one routing x alt BOM in CA02 (values 
 python production_version.py test slow  # one production version in MM02 (values in production_version.py)
 ```
 
-### F. Standalone tools (input file in `config.py`)
+### F. BOM change, work center, unmerge (`change-bom`, not part of the chain)
 
 ```powershell
-python unmerge_excel.py                 # UNMERGE_FILE: unmerge cells + fill down (prepare a source file)
-python bom_update_main.py               # CHANGE_BOM_FILE: change component / quantity / scrap, or add a line, in CS02
-python bom_update_main.py slow          #    same, slowly (use for the first run)
-python update_baseqty.py                # BASE_QTY_FILE: change header base quantity in CS02
-python update_workcenter_efficiency.py  # WORKCENTER_FILE: work center efficiency / utilization in CR02
+change-bom change FILE --dry-run        # change file: check + Plan sheet, no SAP
+change-bom change FILE --slow           # CS02: component / qty / scrap, add a line, header base qty
+change-bom change FILE --rows 5-12      # only these Excel rows
+change-bom workcenter FILE              # CR02: efficiency (ME) / utilization (MU)
+change-bom unmerge FILE                 # unmerge cells + fill down -> FILE_unmerged.xlsx
+change-bom --help                       # all commands and options
 ```
-These take no options (no `check` / `continue`), except `slow` for `bom_update_main.py`.
-`bom_update_main.py`: `Component before` blank = **add** the line; otherwise only the changed fields
-(component / qty / scrap) are typed. Details: [`docs/change_bom_rate.md`](docs/change_bom_rate.md).
+Change file: `Component before` and `Item` blank = **add** the line; otherwise only the fields whose
+"after" value differs are typed, after checking `Component before` (and scrap / base qty before)
+against SAP. Base qty changes when `Base Qty before` and `Base Qty after` are both filled and differ.
+SUCCESS / SKIPPED rows are never run again; clear STATUS to redo a row.
+Details: [`docs/change_bom_rate.md`](docs/change_bom_rate.md).
 
 ### G. Validate created / changed BOMs (read only, Snowflake)
 
 ```powershell
-python bom_validate.py create            # CHAIN_FILE: full BOM vs SAP (components, qty, unit, scrap, base qty)
-python bom_validate.py change            # CHANGE_BOM_FILE: only the requested lines vs SAP
-python bom_validate.py change "C:\Users\nguyeb3\Downloads\CHANGE_BOM.xlsx"
+change-bom check bom-create "C:\Users\nguyeb3\Downloads\CREATE_BOM.xlsx"   # full BOM vs SAP
+change-bom check bom-change "C:\Users\nguyeb3\Downloads\CHANGE_BOM.xlsx"   # only the requested lines
 ```
 Checks `SUCCESS` rows only, writes sheet `Validation Result` (CHECK = OK / MISMATCH / MISSING / EXTRA /
 NOT YET VISIBLE). Run it ~20 min after the SAP run (Snowflake lag).
@@ -154,10 +158,11 @@ NOT YET VISIBLE). Run it ~20 min after the SAP run (Snowflake lag).
 | Option | Works with | Meaning |
 |---|---|---|
 | *(none)* | all | do the work in SAP |
-| `check` | run_all, all 3 phases, altbom, materials | build / validate and write the result sheet, **no SAP** |
+| `check` (`--dry-run` for `change-bom`) | run_all, all 3 phases, altbom, materials, `change-bom` | build / validate and write the result sheet, **no SAP** |
 | `continue` (`retry`) | phase 2, phase 3, altbom, materials | process `PENDING` / `FAILED` rows of the result sheet (phase 2 / altbom: no Snowflake) |
 | `fresh` | phase 2, phase 3, altbom, materials | rebuild the work list although a result sheet exists (`SUCCESS` rows are kept) |
-| `slow` | run_all, all 3 phases, altbom, materials, tests, `bom_update_main.py` | wait after every SAP action - use when a screen is missed |
+| `slow` (`--slow`) | run_all, all 3 phases, altbom, materials, tests, `change-bom` | wait after every SAP action - use when a screen is missed |
+| `--rows 5-12` | `change-bom` | only these Excel rows |
 | `from=2` \| `from=3` | `run_all.py` | start at that phase |
 | `altbom` | `routing_main.py` | the second routing task (section C) |
 | `materials "<file>"` | `production_version.py` | production versions for a material list (section D) |
@@ -191,27 +196,23 @@ temp copy and replaces the file, so a crash cannot leave the workbook half-writt
 Don't run `altbom` on BOMs created less than ~20 min ago - the new alt BOM would be missing
 from the work list with no error. Details: [`docs/workflow.md`](docs/workflow.md) section 0.
 
-## Standalone tools (not part of the chain)
+## Code layout
 
-| Script | Does | Input (in `config.py`) |
-|---|---|---|
-| `bom_update_main.py` | change component / quantity / scrap, or add a line, in CS02 | `CHANGE_BOM_FILE` |
-| `update_baseqty.py` | change the header base quantity in CS02 | `BASE_QTY_FILE` |
-| `update_workcenter_efficiency.py` | work center efficiency / utilization in CR02 | `WORKCENTER_FILE` |
-| `unmerge_excel.py` | unmerge cells and fill a source file down | `UNMERGE_FILE` |
+| Where | What |
+|---|---|
+| `src/change_bom/` | BOM work (CS01 / CS02), work center (CR02), BOM validation - package with tests (`pytest`), same layers as the ROUTING repo: `core/`, `model/`, `sap/`, `steps/`, `pipelines/`, `data/`, `checks/`, `cli.py` |
+| root `*.py` | routing (CA02) + production version (MM02) scripts and `run_all.py`; frozen, ROUTING takes them over |
 
-> `bom_update_main.py` and `update_workcenter_efficiency.py` save their input file with
-> **one sheet only**. Never point them at the chain workbook - it would wipe
-> `Routing Result` and `Prod Version Result`.
+`change-bom` edits the file in place (other sheets kept) and adds a `Plan` and a `Run log` sheet.
 
 ## Configuration
 
-All paths and fixed SAP values are in [`config.py`](config.py) - change them there and
-nowhere else: the input files, `SAP_CONNECTION_NAME` (`M04 [SSO]`), `PLANT` (`1901`),
-`BOM_USAGE`, the Snowflake connection name from `connections.toml`, and `SAVE_EVERY`.
+Routing / production version scripts: [`config.py`](config.py) (`CHAIN_FILE`, `ALTBOM_FILE`,
+`SAP_CONNECTION_NAME`, `PLANT`, `BOM_USAGE`, Snowflake connection, `SAVE_EVERY`).
+`change-bom`: [`src/change_bom/core/config.py`](src/change_bom/core/config.py), overridable in a `.env`
+file (copy [`.env.example`](.env.example)).
 
-Needs: SAP Logon with **SAP GUI scripting enabled**, `pywin32`, `pandas`, `openpyxl`,
-`snowflake-connector-python`.
+Needs: SAP Logon with **SAP GUI scripting enabled**; Python packages in [`requirements.txt`](requirements.txt).
 
 ## Documentation
 

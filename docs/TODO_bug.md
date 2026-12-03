@@ -32,7 +32,8 @@ Status: `OPEN` = to do · `DECIDE` = waiting for your decision · `DONE`.
 - **What happens:** it reads `create_bom_result.xlsx`, which has no Group / Version columns, so it silently finds nothing. It also imports `INPUT_FILE` / `RESULT_FILE`, which were removed from `production_version.py`, so it won't even start.
 - **Status:** moved to `archive/`. Only needed if the old half-finished PV run must still be repaired. Tell me if so, and which file it should read.
 
-### A4 - `update_baseqty.py` never presses Enter  `DECIDE`
+### A4 - `update_baseqty.py` never presses Enter  `DONE` 2026-12-03
+- **Done:** fixed by the `src/change_bom` rewrite (2026-12-03); the old script is removed: `sap/screens/bom_common.set_base_qty` presses Enter after typing; base qty changes are now rows of the change file (`change-bom change`).
 - **Where:** `bom.py:329`, the last line of `update_base_quantity()` is `press_enter` without `(session)`.
 - **What happens:** the function is referenced but not called, so the base quantity change is not confirmed with Enter. Python raises no error. Only `update_baseqty.py` uses it, not the chain.
 - **Fix:** `press_enter(session)`. Test it on one BOM first: pressing Enter may now bring up a pop-up the script doesn't expect.
@@ -40,7 +41,8 @@ Status: `OPEN` = to do · `DECIDE` = waiting for your decision · `DONE`.
 ### A5 - The same value is written two ways, so lookups miss  `OPEN`
 The scripts match rows by building a key from values (material, alt BOM, GrC). If one place writes `"01"` and another writes `"1"`, or `""` and `"0"`, the keys differ and the lookup finds nothing, **without any error**. There are two places this happens:
 
-**A5a - Alt BOM `"01"` vs `"1"` (phase 1)**
+**A5a - Alt BOM `"01"` vs `"1"` (phase 1)**  `DONE` 2026-12-03
+- **Done:** fixed by the `src/change_bom` rewrite (2026-12-03); the old script is removed: `model/requests.py` and `checks/bom_validate.py` clean the alt BOM with `clean_component`; there is no alt-BOM-1 = CHANGE rule any more (the command decides create / change).
 - **Where:** `reader.py:47` and `bom_create_main.py:35` clean the alt BOM with `clean_text`, which only trims spaces, so `"01"` stays `"01"`. SAP and phases 2/3 use `"1"` (via `clean_component`).
 - **What happens if Sheet1 has `01`:**
   1. `decide_action` checks `alt == "1"` to choose CHANGE, so `"01"` becomes **CREATE instead of CHANGE**. A BOM that already exists is created as a new alternative.
@@ -61,7 +63,8 @@ The scripts match rows by building a key from values (material, alt BOM, GrC). I
 - `routing_main.py:105` uses `int(alt_bom)`, so a non-numeric `Created Alt BOM` crashes the whole work-list build.
 - **Fix:** check `has_sheet` first and print "run without continue first"; mark a non-numeric alt BOM as FAILED for that row.
 
-### A7 - Phase 1 trusts the save blindly  `OPEN` (medium)
+### A7 - Phase 1 trusts the save blindly  `DONE` 2026-12-03
+- **Done:** fixed by the `src/change_bom` rewrite (2026-12-03); the old script is removed: `sap/screens/bom_common.save` raises on status bar type `E` / `A` after Save, so the BOM is FAILED (retried next run). A popup after Save is still not treated as failure (the BOM may be saved).
 - **Where:** `bom_create_main.py:88-90`. After `save_bom`, the status is always SUCCESS, and the status bar text is only copied into MESSAGE.
 - **What happens:** if SAP shows an error after Save (status bar type `E` / `A`), the row is still SUCCESS, so it's **never retried and phase 2 looks for a BOM that doesn't exist**.
 - **Fix:** read `wnd[0]/sbar` `MessageType` and only set SUCCESS for `S` (or empty with a "created" text); otherwise FAILED.
@@ -83,10 +86,8 @@ changed to return their counts from `main()`. `run_all.py` runs each phase as a 
 and reads the STATUS counts back out of the result sheets (`run_all.py`, `status_counts`),
 so no phase had to change at all.
 
-- **Still open before trusting an unattended full run:** A7 (`OPEN`) and A2 (`DECIDE`).
-  A1 is already `DONE`, so a locked Excel file no longer loses results silently. A7 is the
-  important one left - a phase 1 row that SAP rejected is still marked SUCCESS, so the chain
-  carries on with a BOM that does not exist.
+- **Still open before trusting an unattended full run:** A2 (`DECIDE`). A1 and A7 are `DONE`
+  (phase 1 = `change-bom create` since 2026-12-03).
 
 ---
 
@@ -101,7 +102,7 @@ the renamed script names (`create_main.py` -> `bom_create_main.py`, `main.py` ->
 | `routing.md` | 27 | `routing_main.py` "writes the `Result` sheet" | task newbom writes `Routing Result`; only altbom writes `Result` |
 | `routing.md` | 112-113 | "The first sheet (the source) is never changed" | true for phase 2; but in the chain file, phase 1 writes result columns into Sheet1 |
 | `routing.md` | 200 (pseudocode) | single routing only logs "Single routing, no header overview" | that text is also put in front of MESSAGE (see A2) |
-| `workflow.md` | 129 | "run `unmerge_excel.py` first" | `unmerge_excel.py` points to `CHANGE_BOM_demo.xlsx`; change `UNMERGE_FILE` in `config.py` to `CREATE_BOM.xlsx` (or unmerge by hand) |
+| ~~`workflow.md`~~ | 129 | ~~"run `unmerge_excel.py` first"~~ | **FIXED 2026-12-03**: now `change-bom unmerge FILE` (takes the file as argument) |
 | `workflow.md` | commands table | - | ~~`python production_version.py test [slow]` not listed~~ **FIXED 2026-11-17** (`test` is now in the options table). `python routing.py` (one routing) is still not listed |
 | `workflow.md` | 191 | "Waiting for routing assignment" for PENDING / FAILED | also shown for final SKIPPED reasons (A8) |
 | ~~`archive/docs/routing_altbom_plan.md`~~ | whole file | old design | **file is not in the repo** (checked 2026-11-17); see `routing.md` |
@@ -110,8 +111,8 @@ the renamed script names (`create_main.py` -> `bom_create_main.py`, `main.py` ->
 
 ## D. Other notes from the review
 - `routing_sf.load_routings()` is unused today. It's kept on purpose for a future standalone production version task (routing list from Snowflake instead of `Routing Result`).
-- `bom_update_main.py` (CS02) saves its input with one sheet only. Never point it at the chain file.
-- `docs/TODO.md` (TODO-1: search the first screen before scrolling in `bom.py`, base quantity for new BOMs) is still open and separate from this list.
+- ~~`bom_update_main.py` (CS02) saves its input with one sheet only.~~ Removed 2026-12-03: `change-bom change` edits the file in place (other sheets kept).
+- `docs/TODO.md` (TODO-1: search the first screen before scrolling, now in `src/change_bom/sap/screens/cs02.py`, base quantity for new BOMs) is still open and separate from this list.
 
 ---
 

@@ -3,7 +3,7 @@
 ## TODO-1: Search the first screen first, scroll only if not found
 
 **Status:** Not started (idea / intention)
-**Files:** `bom.py` -> `find_item_row()`, `find_component_row()`, `scroll_bom_table()`
+**Files:** `src/change_bom/sap/screens/cs02.py` -> `find_item_row()`, `find_component_row()`; paging in `src/change_bom/sap/table.py` (`rows`, `scroll`, `show`) - was `bom.py` until 2026-12-03
 **Background:** see `change_bom_rate.md`, sections 1-3. (Older notes and code comments cited
 a `note.md` for this; that file is **not in the repo** (checked 2026-11-17), but
 `change_bom_rate.md` sections 1, 2 and 3 cover exactly the same three topics in the same
@@ -85,7 +85,7 @@ find_row(target):
 - Run on demo data first and back up the Excel file.
 
 ### Prompt to reuse with an AI tool
-> In `change_bom/bom.py`, implement TODO-1 from `change_bom/docs/TODO.md`:
+> In `change_bom/src/change_bom/sap/screens/cs02.py` (+ `sap/table.py`), implement TODO-1 from `change_bom/docs/TODO.md`:
 > change `find_item_row()` and `find_component_row()` to search the rows on the
 > current screen first without scrolling, and only fall back to the existing
 > scroll search (`scroll_bom_table()`) if not found. Follow the
@@ -97,7 +97,12 @@ find_row(target):
 ## TODO-3: One BOM entry point, action chosen per row in the input Excel
 
 **Status:** Not started (needs the request form below to be agreed first)
-**Files today:** `bom_create_main.py` (CS01), `bom_update_main.py` (CS02 component/qty),
+**Status:** `DONE` 2026-12-03, with one change of plan: **two files stay** (create file / change file), the
+**command** decides the action (`change-bom create` / `change-bom change`), an `Action` column is optional and
+fails the row if it contradicts the command. Code: `src/change_bom/model/requests.py`, `steps/bom.py`,
+`pipelines/run.py`. The old scripts below were removed; the text below is the original plan.
+
+**Files then:** `bom_create_main.py` (CS01), `bom_update_main.py` (CS02 component/qty),
 `update_baseqty.py` (CS02 header base qty), `reader.py` (`decide_action`, `validate_boms`)
 
 ### Problem

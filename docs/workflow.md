@@ -9,14 +9,14 @@ their own result sheet.
 
 ```
 CREATE_BOM.xlsx  (config.CHAIN_FILE, re-exported by workbook.py)
-├─ Sheet1               source (you) + phase 1 result columns   python bom_create_main.py
+├─ Sheet1               source (you) + phase 1 result columns   change-bom create
 ├─ Routing Result       phase 2                                 python routing_main.py
 └─ Prod Version Result  phase 3                                 python production_version.py
 ```
 
 | Phase | Script | Reads | SAP | Snowflake | Writes | One row per |
 |---|---|---|---|---|---|---|
-| 1 Create BOM | `bom_create_main.py` | `Sheet1` | CS01 | no | result columns in `Sheet1` | component (source row) |
+| 1 Create BOM | `change-bom create` | `Sheet1` | CS01 | no | result columns in `Sheet1` | component (source row) |
 | 2 Assign components | `routing_main.py` | `Sheet1` (STATUS SUCCESS) | CA02 | routings + op 0030 WC | `Routing Result` | routing x new alt BOM |
 | 3 Production version | `production_version.py` | `Routing Result` | MM02 | no | `Prod Version Result` | routing x new alt BOM |
 
@@ -106,8 +106,8 @@ phase skips them, so fix them and run again.
 ```powershell
 cd C:\Users\nguyeb3\Downloads\SAP_automation\change_bom
 
-python bom_create_main.py check        # 1. validate the source
-python bom_create_main.py              #    create BOMs (rerun = continue)
+change-bom create CREATE_BOM.xlsx --dry-run   # 1. validate the source (no SAP)
+change-bom create CREATE_BOM.xlsx             #    create BOMs (rerun = continue)
 
 python routing_main.py check           # 2. routing list -> Routing Result
 python routing_main.py                 #    assign (or: continue)
@@ -124,20 +124,22 @@ phase 3 are kept, nothing is created twice).
 
 ---
 
-## 2. Phase 1 - create BOM (`bom_create_main.py`)
+## 2. Phase 1 - create BOM (`change-bom create`, `src/change_bom`)
 
-**Input `Sheet1`** (merged cells: run `unmerge_excel.py` first), read by `reader.py`:
+**Input `Sheet1`** (merged cells: run `change-bom unmerge FILE` first), read by
+`src/change_bom/model/requests.py:create_requests`:
 
 | Column | Required |
 |---|---|
-| `Parent Material` | yes |
-| `Alternative BOM` | yes (alt BOM 1 = existing -> CHANGE, others -> CREATE, unless `Action` is set) |
-| `Component after`, `BOM rate after`, `Unit after`, `Component Scrap after` | yes |
-| `Base Qty` (or `Base Qty after`) | yes - entered as the **BOM header base quantity** |
-| `Action` | optional: CREATE / CHANGE |
+| `Parent Material`, `Alternative BOM` | yes, on every row |
+| `Component after`, `BOM rate after`, `Unit after` | yes (rows without `Component after` are not BOM lines) |
+| `Component Scrap after` | optional (blank = 0); **not typed in CS01** (same as before) |
+| `Base Qty` (or `Base Qty after`) | yes, same value on every row of the BOM - entered as the **BOM header base quantity** |
+| `Action` | optional; if filled it must say Create (a Change row fails: use `change-bom change`) |
 
-Rows are grouped into one BOM per `Parent Material` + `Alternative BOM` and validated
-(base quantity, quantity, unit, duplicate components).
+Rows are grouped into one BOM per `Parent Material` + `Alternative BOM` and checked before SAP:
+a row error (blank unit / qty, not a number) fails that row, a BOM error (blank or different
+base quantities, a component twice) fails all rows of the BOM.
 
 **SAP steps per BOM (CS01):** material / plant / usage -> item table -> items -> Enter x2 ->
 **Header (`btn[6]`) -> base quantity (`tabsTS_HEAD/tabpKHPT/ssub/2/3/txt[2]`) -> Enter** -> Save.
@@ -152,13 +154,14 @@ they are.
 | Column | Meaning |
 |---|---|
 | Created Alt BOM | alt BOM number SAP assigned in CS01 (used by phase 2) |
-| STATUS | `PENDING` / `SUCCESS` / `SKIPPED` (Action CHANGE, not done here) / `FAILED` (validation or SAP error) |
+| STATUS | `PENDING` (dry run) / `SUCCESS` / `SKIPPED` / `FAILED` (input check or SAP error, retried by the next run) |
 | MESSAGE | SAP status bar text or error |
 | Updated At | last change |
 
 A BOM whose rows are SUCCESS is **never created again** (a rerun would make a duplicate
 BOM). To mark a BOM that was created outside this script (e.g. by an older script), set
-`STATUS = SUCCESS` and `Created Alt BOM` on its rows by hand.
+`STATUS = SUCCESS` and `Created Alt BOM` on its rows by hand. The run also writes a `Plan`
+sheet (what will happen, before SAP) and a `Run log` sheet (one line per BOM run).
 
 ---
 
@@ -250,13 +253,12 @@ the file, so a crash can't leave the workbook half-written.
 | `config.py` | **all input file paths and fixed SAP values** (connection, plant, BOM usage, Snowflake connection, `SAVE_EVERY`) - change them here only |
 | `workbook.py` | sheet names, shared column names, sheet order, safe write of result sheets; re-exports `CHAIN_FILE` from `config.py` |
 | `run_all.py` | runs phases 1, 2, 3 one after the other on `CHAIN_FILE` |
-| `bom_create_main.py`, `reader.py`, `bom_create.py` | phase 1 |
+| `src/change_bom/` | phase 1 (`change-bom create`) + BOM change / work center / validation; package with tests, layers like ROUTING |
 | `routing_main.py`, `routing.py`, `routing_sf.py` | phase 2 (+ task altbom) |
 | `production_version.py` | phase 3 |
-| `models.py` | `BomHeader`, `BomItem`, `Routing`, `ProductionVersion` |
-| `connect.py` | SAP session, `slow` mode |
-| `utils.py` | the cleaners (`clean_component` = the one material / alt BOM cleaner, `clean_item`, `clean_number`, `clean_text`, `numbers_equal`) |
-| `bom.py` | `press_enter`, `save_bom`, CS02 helpers; re-exports the cleaners from `utils.py` |
+| `models.py` | `Routing`, `ProductionVersion` |
+| `connect.py` | SAP session, `slow` mode, `set_text` / `press_enter` |
+| `utils.py` | `clean_component` (the one material / alt BOM cleaner) + `clean_text` |
 
 Full inventory (incl. standalone tools and importance): [`archive/README.md`](../archive/README.md).
 Start here if you are new: [`../README.md`](../README.md).

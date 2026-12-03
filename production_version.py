@@ -24,7 +24,7 @@ import os
 from datetime import date
 import re
 from connect import get_session, slow_from_args, SAPConnectionError
-from bom import set_text, press_enter
+from connect import set_text, press_enter
 from models import ProductionVersion
 from routing import get_cell_text, get_status_text, is_trial
 from utils import clean_component

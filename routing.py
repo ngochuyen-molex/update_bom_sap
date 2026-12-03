@@ -1,4 +1,4 @@
-from bom import set_text, press_enter
+from connect import set_text, press_enter
 from config import PLANT
 from utils import clean_component
 from models import Routing

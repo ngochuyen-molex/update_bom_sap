@@ -1,5 +1,22 @@
 # Archive + file inventory
 
+## 2026-12-03: BOM scripts replaced by `src/change_bom`
+
+Deleted from the repo root (still in git history, e.g. `git show e367193:bom_update_main.py`).
+The inventory below is older and still lists them.
+
+| Removed | Now |
+|---|---|
+| `bom_create_main.py`, `bom_create.py`, `reader.py` | `change-bom create` (`steps/bom.py:CreateBom`, `sap/screens/cs01.py`, `model/requests.py`) |
+| `bom_update_main.py`, `update_baseqty.py` | `change-bom change` (`steps/bom.py:ChangeBom`, `sap/screens/cs02.py`) |
+| `update_workcenter_efficiency.py` | `change-bom workcenter` (`steps/workcenter.py`, `sap/screens/cr02.py`) |
+| `bom_validate.py`, `bom_sf.py` | `change-bom check bom-create / bom-change` (`checks/bom_validate.py`, `data/bom.py`) |
+| `unmerge_excel.py` | `change-bom unmerge` (`core/excel.py`) |
+| `bom.py` | CS02 code -> `sap/screens/cs02.py`; `set_text` / `press_enter` -> `connect.py` |
+| unused helpers in `workbook.py`, `utils.py`, `models.py`, `config.py` | removed (only the deleted scripts used them) |
+
+---
+
 Cleanup on 2026-11-16. Nothing was deleted: items no longer used were moved here.
 Nothing in this folder is imported by the active code.
 
