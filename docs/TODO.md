@@ -94,131 +94,21 @@ find_row(target):
 > background (`note.md` is referenced in older notes but is not in the repo).
 
 
-## TODO-3: One BOM entry point, action chosen per row in the input Excel
+## TODO-2: Open points after the move to `src/change_bom` (2026-12-03)
 
-**Status:** Not started (needs the request form below to be agreed first)
-**Status:** `DONE` 2026-12-03, with one change of plan: **two files stay** (create file / change file), the
-**command** decides the action (`change-bom create` / `change-bom change`), an `Action` column is optional and
-fails the row if it contradicts the command. Code: `src/change_bom/model/requests.py`, `steps/bom.py`,
-`pipelines/run.py`. The old scripts below were removed; the text below is the original plan.
+- **First live runs on demo data, with `--slow`** - the new code is tested against a fake SAP only:
+  - `change-bom create` / `change`: never-recorded screens: item detail by double-click, F3 back,
+    CS01 header base qty field (each is checked; a wrong one fails the row before Save).
+  - `change-bom assign`: group popup, header overview, BOM popup, ticking rows + btn[5].
+  - `change-bom versions`: MM02 "New details" (first run: the 2 PENDING versions of 5013310308).
+- **CS01 does not type component scrap** (`Component Scrap after` of the create file is ignored, as
+  before). Decide whether new BOMs should get scrap (item detail after the items, like CS02 does).
+- **Component allocation table: only visible rows** are handled (no scrolling), as before.
+- **No duplicate check for production versions in SAP** (TODO_bug.md F1): SUCCESS rows are never
+  redone, but a version created by hand in SAP is not seen.
 
-**Files then:** `bom_create_main.py` (CS01), `bom_update_main.py` (CS02 component/qty),
-`update_baseqty.py` (CS02 header base qty), `reader.py` (`decide_action`, `validate_boms`)
+## Done
 
-### Problem
-Three scripts do the same frame (read Excel, loop, log STATUS/MESSAGE, save, resume) and
-differ only in the SAP action. They use different input files, different Excel helpers and
-different result handling:
-
-| Script | Input file | Excel helper | Result written |
-|---|---|---|---|
-| `bom_create_main.py` | `CREATE_BOM.xlsx` (chain file) | `workbook.py` (safe save, resume) | yes, Sheet1 columns |
-| `bom_update_main.py` | `CHANGE_BOM_list.xlsx` | own `add_log` / `save_progress` | yes, overwrites file, no lock handling |
-| `update_baseqty.py` | `create_bom_final.xlsx` | `workbook.load_excel` | **no** (only printed) |
-
-Known issues this fixes:
-- `update_baseqty.py` groups by `Base Qty after`, so one BOM with two different base qty
-  values is updated twice without warning.
-- `update_baseqty.py` has no result file: after a run you cannot see which BOMs failed.
-- `workbook.load_excel` (old `excel_utils.load_excel`) reads without `dtype=str`, so values
-  like `0004` / leading-zero materials can lose zeros. Switch to `workbook.read_sheet` here
-  and remove `load_excel` when the old scripts are gone.
-- `reader.decide_action` defaults to CHANGE when alt BOM = 1 and Action is empty. A blank
-  cell silently decides what is posted to SAP.
-- **Open question, still unanswered:** what base quantity a newly created BOM should get.
-  Today CREATE takes `Base Qty after` from the request form; it is not derived or checked
-  against the routing. Decide this before CREATE and the base-qty change share one path.
-
-### Target design
-- One script / CLI command for all BOM work: `python cli.py bom <file>`.
-- `Action` column is **required**: `CREATE` or `CHANGE`. Blank or anything else = row error
-  before SAP is touched (remove the alt-BOM-1 default).
-- CHANGE does only what is filled in the "after" columns:
-  - `Base Qty after` filled -> update header base qty (replaces `update_baseqty.py`)
-  - `Component after` / `BOM rate after` filled -> update the item (today's `bom_update_main.py`)
-  - both filled -> both, one save
-- Dispatch by dict, not if/elif:
-  ```python
-  BOM_ACTIONS = {"CREATE": create_bom, "CHANGE": change_bom}
-  ```
-- Results always go through `workbook.py` (STATUS / MESSAGE / LOG / Updated At, resume with
-  `continue`, retry FAILED, lock handling).
-
-### Pre-validation rules (in `validate_boms`, before SAP)
-- Action missing / invalid -> error.
-- CREATE: base qty required, at least one item, every item has component + quantity + unit,
-  no duplicate component in the same BOM.
-- CHANGE: at least one "after" value filled, otherwise error "nothing to change".
-- CHANGE item: `Item` or `Component before` must be filled to find the line
-  (see `change_bom_rate.md` section 1). `Component before` is checked against SAP before changing.
-- Same Parent Material + Alt BOM with different `Base Qty after` values -> error.
-- Same Parent Material + Alt BOM with mixed actions (CREATE and CHANGE) -> error.
-
-### Request form: what requesters must fill in (one row per BOM item)
-
-| Column | CREATE | CHANGE (item) | CHANGE (base qty only) | Notes |
-|---|---|---|---|---|
-| Action | required | required | required | `CREATE` or `CHANGE` |
-| Parent Material | required | required | required | on every row (no merged cells, or run unmerge first) |
-| Alternative BOM | required | required | required | for CREATE: the alt BOM that should be created |
-| Item | - | recommended | - | needed when `Component before` appears twice in the BOM |
-| Component before | - | required if Item blank | - | must match SAP, otherwise the row fails |
-| BOM rate before | - | recommended | - | for checking (qty check currently disabled in bom.py) |
-| Component after | required | optional | - | blank = keep component |
-| BOM rate after | required | optional | - | blank = keep quantity |
-| Unit after | required | - | - | |
-| Component Scrap after | optional | - | - | blank = 0 |
-| Base Qty after | required | optional | required | same value on every row of one BOM |
-
-General rules for the form:
-- Plant 1901, BOM usage 1 (fixed). Requests for other plants/usages need a code change.
-- Materials as text (keep leading zeros), no formulas, no merged cells if possible.
-- One Excel file per request; do not rename the column headers.
-
-### Test after implementing
-- One file with a CREATE BOM, a CHANGE item, a CHANGE base qty only, and an invalid row.
-- Invalid rows must be reported by pre-validation and nothing posted for them.
-- `continue` after stopping halfway only processes PENDING / FAILED rows.
-- Run on demo data first and back up the Excel file.
-
-### Prompt to reuse with an AI tool
-> Implement TODO-3 from `change_bom/docs/TODO.md`: merge `bom_create_main.py`,
-> `bom_update_main.py` and `update_baseqty.py` into one BOM entry point that reads the
-> request-form columns, validates them with the listed rules, dispatches per row with
-> `BOM_ACTIONS`, and writes results through `workbook.py`. Keep the CS02 item-finding logic
-> unchanged (described in `change_bom_rate.md` sections 1-3; older notes cite a `note.md`
-> that is not in the repo).
-
-
-## TODO-4: Folder layout per SAP object
-
-**Status:** Not started (do after TODO-3)
-**Done 2026-11-16:** `config.py` (paths, plant, usage, connections, SAVE_EVERY), `utils.py`
-(clean_* + numbers_equal, `bom.py` re-exports them), `excel_utils.py` merged into `workbook.py`
-and deleted. Still in the flat folder; the folder move below is not done.
-
-### Target layout
-```
-change_bom/
-  config.py              # paths, plant, BOM usage, Snowflake connection name, SAVE_EVERY
-  cli.py                 # one entry: bom | routing newbom | routing altbom | pv | workcenter | unmerge
-  common/
-    utils.py             # clean_text / clean_component / clean_number / clean_item, now()
-    workbook.py          # all Excel I/O (+ unmerge_and_fill from excel_utils.py)
-    runner.py            # generic run loop: todo filter, try/except per row, save every N, summary
-    models.py
-  sap/
-    connect.py
-    gui.py               # set_text, press_enter, status bar, find_row, double_click
-  bom/        screens.py (CS01+CS02), reader.py, actions.py
-  routing/    screens.py (routing.py), queries.py (routing_sf.py), worklists.py
-  production_version/  screens.py, worklists.py
-  workcenter/ efficiency.py
-```
-
-### Rules
-- Lower layers never import upper ones: `common` and `sap` know nothing about BOM/routing.
-- `bom/reader.py` must not import from SAP screen code (today it imports `clean_*` from `bom.py`).
-- `routing_sf.py` queries: plant as a parameter, shared "latest change state / not deleted"
-  filters written once.
-- Move one folder at a time and run each phase on demo data after every move.
+TODO-3 (one BOM entry point + request form) and TODO-4 (folder layout per SAP object) are done:
+see [`history.md`](history.md) for what moved where, and [`request_form.md`](request_form.md) for the
+request form.

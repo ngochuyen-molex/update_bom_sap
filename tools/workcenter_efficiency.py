@@ -1,8 +1,23 @@
-import os
-import pandas as pd
-from connect import SAPConnectionError, get_session
+"""Standalone tool (not BOM work): work center efficiency (ME) / utilization (MU) in CR02.
 
-from config import WORKCENTER_FILE as INPUT_FILE
+    python tools/workcenter_efficiency.py "C:\\...\\Set MU APS.xlsx" [slow]
+
+Input: first sheet with columns Work_Center, ME, MU (blank ME / MU = keep the SAP value).
+Writes STATUS / MESSAGE into the same file after every row (the file is rewritten with ONE sheet:
+don't point it at a workbook with other sheets). Uses the SAP session of src/change_bom.
+# was update_workcenter_efficiency.py (repo root)
+"""
+import os
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))     # works without pip install
+
+from change_bom.core.excel import ask_path, clean_path  # noqa: E402
+from change_bom.sap.session import SapConnectionError, SapSession  # noqa: E402
+
 REQUIRED_COLUMNS = ("Work_Center", "ME", "MU")
 
 
@@ -14,10 +29,10 @@ def excel_value(value):
     return str(value).strip()
 
 
-def save_progress(df):
-    temp_file = INPUT_FILE.replace(".xlsx", "_temp.xlsx")
+def save_progress(df, path):
+    temp_file = path.replace(".xlsx", "_temp.xlsx")
     df.to_excel(temp_file, index=False, engine="openpyxl")
-    os.replace(temp_file, INPUT_FILE)
+    os.replace(temp_file, path)
 
 
 def update_workcenter(session, workcenter, efficiency, utilization):
@@ -49,8 +64,10 @@ def update_workcenter(session, workcenter, efficiency, utilization):
 
 
 def main():
+    args = [a for a in sys.argv[1:] if a != "slow"]
+    path = clean_path(args[0]) if args else ask_path()
     try:
-        df = pd.read_excel(INPUT_FILE)
+        df = pd.read_excel(path)
         missing_columns = [column for column in REQUIRED_COLUMNS if column not in df.columns]
         if missing_columns:
             raise ValueError(
@@ -60,7 +77,7 @@ def main():
         df["STATUS"] = ""
         df["MESSAGE"] = ""
 
-        session = get_session()
+        session = SapSession.connect(slow="slow" in sys.argv).com
         print(f"Connected to SAP system {session.Info.SystemName}")
 
         print(f"Loaded {len(df)} rows")
@@ -100,10 +117,10 @@ def main():
                 df.at[idx, "MESSAGE"] = str(error)
                 print(f"Failed row {idx + 1}: {error}")
             finally:
-                save_progress(df)
+                save_progress(df, path)
                 print(f"Excel progress saved after row {idx + 1}")
 
-    except SAPConnectionError as error:
+    except SapConnectionError as error:
         print(f"SAP Connection Error: {error}")
     except Exception as error:
         print(f"Unexpected Error: {error}")

@@ -75,7 +75,7 @@ Rules of thumb:
 
 Since 2026-12-03 every phase is a `change-bom` command (`src/change_bom`); the old scripts
 `routing_main.py`, `production_version.py`, `pv_report.py` and `run_all.py` are gone
-(old -> new: [`../archive/README.md`](../archive/README.md)).
+(old -> new: [`history.md`](history.md)).
 
 | Option | Phase 1 `create` | Phase 2 `assign` | Phase 3 `versions` |
 |---|---|---|---|
@@ -257,7 +257,7 @@ the file, so a crash can't leave the workbook half-written.
 | `data/bom.py`, `data/routing.py` | Snowflake queries |
 | `checks/bom_validate.py`, `checks/pv_report.py` | read-only checks |
 
-What was removed / moved and where it is now: [`archive/README.md`](../archive/README.md).
+What was removed / moved and where it is now: [`history.md`](history.md). What requesters fill in: [`request_form.md`](request_form.md).
 Start here if you are new: [`../README.md`](../README.md).
 Known bugs, open decisions and plans: [`TODO_bug.md`](TODO_bug.md). CS02 search ideas: [`TODO.md`](TODO.md).
 

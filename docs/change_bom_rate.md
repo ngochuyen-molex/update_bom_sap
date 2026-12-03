@@ -9,7 +9,7 @@
 ## 0. Main algorithm (formerly `bom_update_main.py`)
 
 ```text
-Connect to SAP (connect.py: get_session)
+Connect to SAP (sap/session.py: SapSession.connect)
 Open transaction CS02
 
 Read Excel (INPUT_FILE)

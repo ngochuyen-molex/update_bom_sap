@@ -28,7 +28,8 @@ Status: `OPEN` = to do · `DECIDE` = waiting for your decision · `DONE`.
 - **What happens:** a routing whose group has only 1 routing, which phase 2 SKIPPED because nothing was left to assign, gets the message `Single routing, no header overview. No unassigned components on screen, saved. ...`. Phase 3 doesn't recognise it and shows `SKIPPED - Waiting for routing assignment (STATUS SKIPPED)`, so **no production version is created for it**.
 - **Fix options:** (a) in phase 3, check `"No unassigned components on screen" in message` instead of `startswith`; (b) drop the note prefix in `routing.py`. (a) is the smaller change.
 
-### A3 - `production_version_fix.py` does nothing  `DECIDE` (archived)
+### A3 - `production_version_fix.py` does nothing  `DONE` 2026-12-03 (removed)
+- **Done:** deleted with the `archive/` folder (still in git history). Old text below.
 - **Where:** `archive/production_version_fix.py`.
 - **What happens:** it reads `create_bom_result.xlsx`, which has no Group / Version columns, so it silently finds nothing. It also imports `INPUT_FILE` / `RESULT_FILE`, which were removed from `production_version.py`, so it won't even start.
 - **Status:** moved to `archive/`. Only needed if the old half-finished PV run must still be repaired. Tell me if so, and which file it should read.

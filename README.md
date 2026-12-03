@@ -125,7 +125,7 @@ an error, the run stops (nothing is typed into the wrong screen).
 | `src/change_bom/steps/` | the business rules: `CreateBom`, `ChangeBom`, `AssignComponents`, `CreateProductionVersion` |
 | `src/change_bom/pipelines/` | request runner, result-sheet tasks, work lists, chain, workbook I/O |
 | `src/change_bom/data/`, `checks/` | Snowflake queries and the read-only checks |
-| `update_workcenter_efficiency.py` | standalone, not BOM work: work center efficiency (ME) / utilization (MU) in CR02, input `WORKCENTER_FILE` in `config.py`: `python update_workcenter_efficiency.py` |
+| `tools/workcenter_efficiency.py` | standalone, not BOM work: work center efficiency (ME) / utilization (MU) in CR02: `python tools/workcenter_efficiency.py FILE [slow]` |
 
 ## Documentation
 
@@ -135,5 +135,6 @@ an error, the run stops (nothing is typed into the wrong screen).
 | [`docs/routing.md`](docs/routing.md) | CA02 component assignment: rules, screens, both work lists |
 | [`docs/change_bom_rate.md`](docs/change_bom_rate.md) | CS02 change algorithm and row matching |
 | [`docs/TODO_bug.md`](docs/TODO_bug.md) | known bugs, open decisions, plans |
-| [`docs/TODO.md`](docs/TODO.md) | CS02 search ideas and refactor notes |
-| [`archive/README.md`](archive/README.md) | what was removed / moved and where it is now |
+| [`docs/TODO.md`](docs/TODO.md) | open points: first live runs, CS02 search idea, CS01 scrap |
+| [`docs/request_form.md`](docs/request_form.md) | what requesters fill in: create file, change file, material list |
+| [`docs/history.md`](docs/history.md) | what was removed / moved and where it is now |
