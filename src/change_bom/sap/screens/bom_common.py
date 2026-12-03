@@ -31,12 +31,22 @@ def enter_item(sap, row, component, quantity, unit, item_category="L"):
     sap.set_text(cell.format(el.COL_UNIT.format(row=row)), clean_text(unit))
 
 
-def set_base_qty(sap, base_qty):
-    """Header -> base quantity -> Enter. # from bom_create.py:enter_base_quantity / bom.py:update_base_quantity"""
+def open_header(sap):
+    """Item list -> BOM header (base quantity field)."""
     sap.press(el.BTN_HEADER)
     if not sap.exists(el.BASE_QTY):
         raise SapError(f"Base quantity field not shown after opening the header ({sap.where()})")
-    sap.set_text(el.BASE_QTY, format_quantity(base_qty))
+
+
+def base_qty(sap):
+    """Base quantity shown in the open header."""
+    return clean_number(sap.get_text(el.BASE_QTY))
+
+
+def set_base_qty(sap, new_base_qty):
+    """Type the base quantity in the open header + Enter.
+    # from bom_create.py:enter_base_quantity / bom.py:update_base_quantity"""
+    sap.set_text(el.BASE_QTY, format_quantity(new_base_qty))
     sap.enter()
 
 

@@ -5,7 +5,7 @@ Screen code from SAP_automation/change_bom/bom_create.py + bom_create_main.py:cr
 from change_bom.core.clean import clean_component
 from change_bom.core.config import BOM_USAGE, PLANT
 from change_bom.sap import elements as el
-from change_bom.sap.screens.bom_common import enter_item, save, set_base_qty  # noqa: F401
+from change_bom.sap.screens.bom_common import enter_item, open_header, save, set_base_qty  # noqa: F401
 from change_bom.sap.session import SapError
 
 

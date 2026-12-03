@@ -145,6 +145,12 @@ def test_change_requests_conflicting_base_qty():
 
 
 def test_change_requests_row_error_keeps_others():
-    rows = [(2, change_row(Parent_Material="")), (3, change_row(Item="10", BOM_rate_before="1", BOM_rate_after="2"))]
+    rows = [(2, change_row(Parent_Material="")),
+            (3, change_row(Item="10", Component_before="1", BOM_rate_before="1", BOM_rate_after="2"))]
     requests, errors = change_requests(rows)
     assert [r.excel_row for r in requests] == [3] and errors[0].excel_rows == [2]
+
+
+def test_change_existing_line_needs_component_before():
+    with pytest.raises(InputError, match="Component before is blank"):
+        change_request_from_row(2, change_row(Item="10", BOM_rate_before="1", BOM_rate_after="2"))

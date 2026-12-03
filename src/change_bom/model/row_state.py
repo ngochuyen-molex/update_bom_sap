@@ -10,6 +10,7 @@ from change_bom.model.result import StepResult
 class Plan:
     """Decided before SAP is touched (file + Snowflake only)."""
     steps: list[str] = field(default_factory=list)
+    base_qty: bool = False                                  # ChangeBom: this row changes the header base qty
     warnings: list[str] = field(default_factory=list)
     skip: dict[str, str] = field(default_factory=dict)      # step name -> reason: written as Skipped, not run
     errors: dict[str, str] = field(default_factory=dict)    # step name -> planning error: Failed, retried next run

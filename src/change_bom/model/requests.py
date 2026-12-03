@@ -251,6 +251,8 @@ def change_request_from_row(number, values):
         if SCRAP_BEFORE in values and SCRAP_AFTER in values and \
                 not numbers_equal(request.scrap_before, request.scrap_after, 3):
             changes.add(Change.SCRAP)
+        if changes - {Change.BASE_QTY} and not request.component_before:
+            raise InputError(f"{COMPONENT_BEFORE} is blank: needed to check the line in SAP before changing it")
     request.changes = frozenset(changes)
     return request
 

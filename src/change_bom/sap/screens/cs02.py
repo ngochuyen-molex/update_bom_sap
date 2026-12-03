@@ -9,8 +9,8 @@ from change_bom.core.clean import clean_component, clean_item, clean_number
 from change_bom.core.config import BOM_USAGE, PLANT
 from change_bom.sap import elements as el
 from change_bom.sap import table
-from change_bom.sap.screens.bom_common import (enter_item, format_number, format_quantity,  # noqa: F401
-                                               save, set_base_qty)
+from change_bom.sap.screens.bom_common import (base_qty, enter_item, format_number,  # noqa: F401
+                                               format_quantity, open_header, save, set_base_qty)
 from change_bom.sap.session import SapError
 
 

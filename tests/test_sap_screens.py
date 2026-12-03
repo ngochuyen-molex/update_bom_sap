@@ -109,12 +109,15 @@ def test_save_raises_on_error_but_not_on_success():
         bom_common.save(SapSession(fake), "CS02 x")
 
 
-def test_set_base_qty_needs_header_field():
-    fake = FakeSap(texts={el.BTN_HEADER: "", el.BASE_QTY: ""})
-    bom_common.set_base_qty(SapSession(fake), 10000.0)
+def test_header_base_qty_open_read_set():
+    fake = FakeSap(texts={el.BTN_HEADER: "", el.BASE_QTY: "6,000"})
+    sap = SapSession(fake)
+    bom_common.open_header(sap)
+    assert bom_common.base_qty(sap) == 6000
+    bom_common.set_base_qty(sap, 10000.0)
     assert fake.elements[el.BASE_QTY].text == "10000"
     with pytest.raises(SapError, match="Base quantity field"):
-        bom_common.set_base_qty(SapSession(FakeSap(texts={el.BTN_HEADER: ""})), 1)
+        bom_common.open_header(SapSession(FakeSap(texts={el.BTN_HEADER: ""})))
 
 
 # ---------------------------------------------------------------- CS01
