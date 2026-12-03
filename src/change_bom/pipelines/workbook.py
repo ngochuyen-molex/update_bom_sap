@@ -120,6 +120,15 @@ class RequestWorkbook:
         sheet.append(["Time", "Excel rows", "BOM", "Step", "Status", "Message"])
         return sheet
 
+    def replace_sheet(self, name, df):
+        """Sheet `name` (replaced) with the DataFrame; the request sheet is never touched."""
+        if name in self.book.sheetnames:
+            del self.book[name]
+        sheet = self.book.create_sheet(name)
+        sheet.append(list(df.columns))
+        for values in df.itertuples(index=False):
+            sheet.append(list(values))
+
     # ---------------------------------------------------------------- save
     def save(self):
         """Temp copy + replace; while the file is open in Excel: [s] save+close it / [r] retry / [q]
