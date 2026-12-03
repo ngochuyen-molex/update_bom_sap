@@ -22,59 +22,53 @@ The work list (routings, alt BOMs, work centers, current allocation) comes from
 Snowflake (MLX_DATALAKE). Entries that don't need work are skipped and logged.
 Each remaining entry is opened, assigned and saved on its own.
 
-| File | Role |
+| File (`src/change_bom/`) | Role |
 |---|---|
-| `routing_main.py` | Runner: reads the input file, builds the work list, runs SAP, writes the `Result` sheet. **Run this.** |
-| `routing.py` | Rules + SAP screen steps (CA02). `python routing.py` tests one routing x alt BOM. |
-| `routing_sf.py` | Snowflake queries (batched) and work list. |
-| `models.py` | `Routing` dataclass (one routing x alt BOM). |
-| `connect.py` | SAP session, `slow` mode. |
+| `cli.py` (`change-bom assign`) | **Run this.** |
+| `pipelines/task.py` | runner: work list -> result sheet -> SAP, continue / rebuild |
+| `pipelines/worklists.py` | both work lists (`chain_routings`, `material_routings`), `Preview` |
+| `steps/assign.py` | the rules (`planned_operation`, `skip_reason`, ...) + `AssignComponents` |
+| `sap/screens/ca02.py` | CA02 screens (group popup, header overview, BOM popup, allocation table) |
+| `data/routing.py` | Snowflake queries (batched, plant as parameter) |
+| `model/routing.py` | `Routing` entry (one routing x alt BOM) |
 
 ---
 
 ## 1. Usage
 
-> **IMPORTANT: close the input Excel file before every run** (`check`, normal run,
-> `continue`). The script writes the `Result` sheet into that file during the run.
-> If the file is open in Excel, Windows locks it and saving fails
-> (`Could not save ... Close it in Excel.` / `Cannot write ...`). In that case the
-> SAP changes are made, but the `Result` sheet is not updated. Close the file and
-> run `continue`; entries already done in SAP are found again as nothing to assign.
-> Don't open the file while a run is going on; open it only after the run ends.
+> **IMPORTANT: close the Excel file before every run.** The result sheet is written into that file
+> during the run. If it is open, the run asks `[s]` save + close it in Excel / `[r]` retry / `[q]`
+> stop; on `[q]` it stops at once. Entries already done in SAP are found again as nothing to assign.
 
 ```powershell
-cd C:\Users\nguyeb3\Downloads\SAP_automation\change_bom
-python routing_main.py altbom check      # work list -> Result sheet, no SAP
-python routing_main.py altbom            # work list -> Result sheet -> SAP run
-python routing_main.py altbom continue   # carry on with the Result sheet (no Snowflake)
+change-bom assign md_assign_component.xlsx --materials --dry-run   # work list -> Result + Preview, no SAP
+change-bom assign md_assign_component.xlsx --materials             # work list -> Result -> SAP run
+change-bom assign md_assign_component.xlsx --materials --continue  # carry on with Result (no Snowflake)
+change-bom assign CREATE_BOM.xlsx                                  # the chain: new alt BOMs -> Routing Result
 ```
-
-The full option matrix for all three phases is in [`workflow.md`](workflow.md) section 1.
-Only the parts that are specific to this task:
 
 | Option | Meaning here |
 |---|---|
-| `altbom` | task "altbom" (input `md_assign_component.xlsx`). Without it: task "newbom" (see 2.2) |
-| `check` | work list from Snowflake, write `Result` **+ `Preview`**, stop (no SAP) |
-| `continue` | read `Result` (**no Snowflake**), process only `PENDING` and `FAILED` rows, update them in place. `retry` does the same. **`Preview` is not rebuilt** |
-| `fresh` | rebuild the result sheet (**+ `Preview`**) although it already exists; SUCCESS rows of the old sheet are kept |
-
-Options can be combined in any order, e.g. `python routing_main.py altbom continue slow`.
+| `--materials` | work list "altbom": `Material` column + every active alt BOM from Snowflake. Without it: "newbom" (2.2) |
+| `--dry-run` | build the work list, write `Result` **+ `Preview`** (or `Routing Result`), stop (no SAP) |
+| `--continue` | read the result sheet (**no Snowflake**), process only `PENDING` and `FAILED` rows, update them in place. **`Preview` is not rebuilt** |
+| *(neither)* | rebuild the result sheet (**+ `Preview`**); `SUCCESS` rows of the old sheet are kept (the old `fresh`) |
+| `--slow` | wait after every SAP action |
 
 ### Typical workflow
 
 1. Close the input file in Excel.
-2. `python routing_main.py altbom check` -> look at the `Result` sheet (what is `PENDING`, what is `SKIPPED` and why).
-3. `python routing_main.py altbom continue slow` -> watch the first entries in SAP, then stop (Ctrl+C).
-4. `python routing_main.py altbom continue` -> the rest.
-5. Run `continue` again until no `FAILED` rows are left (or fix the cause first).
+2. `change-bom assign FILE --materials --dry-run` -> look at the `Result` sheet (what is `PENDING`, what is `SKIPPED` and why).
+3. `change-bom assign FILE --materials --continue --slow` -> watch the first entries in SAP, then stop (Ctrl+C).
+4. `change-bom assign FILE --materials --continue` -> the rest.
+5. Run `--continue` again until no `FAILED` rows are left (or fix the cause first).
 
 ### Safety
 
-- If `Result` already exists, a normal run **stops** and points to `continue` / `fresh`,
-  so the progress of an earlier run is not overwritten by accident.
-- `Result` is saved every 5 processed entries (`SAVE_EVERY`) and also when the run stops
-  (Ctrl+C, crash). Entries not reached stay `PENDING`, so `continue` picks them up.
+- A run without `--continue` rebuilds the result sheet but keeps every `SUCCESS` row of the old
+  one, so finished work is never lost or done twice.
+- The result sheet is saved after every processed entry and when the run stops (Ctrl+C,
+  crash). Entries not reached stay `PENDING`, so `--continue` picks them up.
 - Each save writes a temp copy first and then replaces the file, so a crash can't leave
   it half-written. The input file must be **closed in Excel** during the run.
 
@@ -82,9 +76,9 @@ Options can be combined in any order, e.g. `python routing_main.py altbom contin
 
 ## 2. Input
 
-### 2.1 Task "altbom" (`python routing_main.py altbom ...`)
+### 2.1 "altbom" (`change-bom assign FILE --materials`)
 
-`C:\Users\nguyeb3\Downloads\md_assign_component.xlsx`, **first sheet**:
+Any file (e.g. `md_assign_component.xlsx`), **first sheet**:
 
 | Column | Required | Notes |
 |---|---|---|
@@ -93,18 +87,17 @@ Options can be combined in any order, e.g. `python routing_main.py altbom contin
 Other columns are ignored. Plant (1901), routings, alt BOMs, work centers and allocation
 come from Snowflake.
 
-### 2.2 Task "newbom" (`python routing_main.py ...` without `altbom`)
+### 2.2 "newbom" (`change-bom assign FILE`, the chain)
 
 Phase 2 of the chain create BOM -> assign -> production version, see
-[`workflow.md`](workflow.md). Workbook `CREATE_BOM.xlsx` (`workbook.CHAIN_FILE`):
+[`workflow.md`](workflow.md). Workbook e.g. `CREATE_BOM.xlsx`:
 materials and the **new alt BOM** from the first sheet (`STATUS = SUCCESS`, column
 `Created Alt BOM`), routings from Snowflake; result in sheet `Routing Result`
 (no `Preview`). Only the new alt BOM is assigned, and its allocation is not checked in
 Snowflake (the new BOM is not in MLX_DATALAKE yet, ~20 min lag): every non-deleted,
 non-trial routing is opened and the screen decides.
 
-Input files are set in `TASKS` at the top of `routing_main.py`. Sections 3 and 4.1 below
-describe the task "altbom".
+Sections 3 and 4.1 below describe "altbom".
 
 ---
 
@@ -151,9 +144,9 @@ opened in SAP). One row per routing x alt BOM x BOM item:
 | Current Operation | empty = not assigned yet, else e.g. `0020` |
 | Planned | `0030 (packaging)`, `0030 (lubricant, op 0030 = YMHI-1)`, `0020`, `already 0020` |
 
-- Built **once**, when the work list is built (`check`, normal run, `fresh`), from Snowflake
+- Built **once**, when the work list is built (`--dry-run` or a run without `--continue`), from Snowflake
   data that is loaded anyway. No extra queries, no SAP steps.
-- `continue` does **not** rebuild it (no Snowflake); it shows the plan from when the work
+- `--continue` does **not** rebuild it (no Snowflake); it shows the plan from when the work
   list was built. `Result` shows what was actually done.
 - It's the plan from the rules; the SAP run applies the same rules (`planned_operation`)
   to what it sees on screen.
@@ -163,7 +156,7 @@ opened in SAP). One row per routing x alt BOM x BOM item:
 
 ## 4. Logic
 
-### 4.1 Work list (`routing_sf.py`, `load_assignment_worklist`)
+### 4.1 Work list (`pipelines/worklists.py`, `material_routings`)
 
 ```
 READ materials (first sheet of the input file)
@@ -176,7 +169,7 @@ BUILD entries = every routing x every active alt BOM of the material
 FOR EACH entry: STATUS = SKIPPED (reason) or PENDING
 ```
 
-### 4.2 Skip rules (`routing.py`, `skip_reason`) - first match wins
+### 4.2 Skip rules (`steps/assign.py`, `skip_reason`) - first match wins
 
 | # | Rule | MESSAGE |
 |---|---|---|
@@ -190,7 +183,7 @@ FOR EACH entry: STATUS = SKIPPED (reason) or PENDING
 Rule 5 depends on Snowflake being up to date. The data lake can lag behind SAP; during
 the run the script still checks the operation on screen before ticking a row.
 
-### 4.3 SAP run per entry (`routing.py`, `process_routing`)
+### 4.3 SAP run per entry (`steps/assign.py`, `AssignComponents.run`)
 
 ```
 FOR EACH entry WITH STATUS PENDING / FAILED
@@ -206,13 +199,13 @@ FOR EACH entry WITH STATUS PENDING / FAILED
     Pass 2: tick rows with empty operation                  -> btn[5] -> 0020 -> Enter
     SAVE (also when nothing was assigned)
     SUCCESS ("0030: x rows, 0020: y rows") / SKIPPED ("No unassigned components on screen")
-    on any error: FAILED + error text
+    on any error: FAILED + error text, SAP left without saving (reset)
 END FOR
 ```
 
 One CA02 entry and one save per routing x alt BOM, so a failure only affects that entry.
 
-### 4.4 Operation per component (`routing.py`, `planned_operation`)
+### 4.4 Operation per component (`steps/assign.py`, `planned_operation`)
 
 | # | Component description (`txt[13]`) | Routing | Operation |
 |---|---|---|---|
@@ -301,15 +294,15 @@ Save: `wnd[0]/tbar[0]/btn[11]`.
 
 | Setting | File | Value |
 |---|---|---|
-| `TASKS` (input files, material column) | `routing_main.py` | see 2.1 / 2.2 |
-| `SAVE_EVERY` | `config.py` | 5 (`routing_main.py` only aliases it) |
-| `PACKAGING_WORDS` | `routing.py` | carton, sheet, bag, silica, bubble, box |
-| `LUBRICANT_WORDS` | `routing.py` | lubricant |
-| `LUBRICANT_0030_WORK_CENTERS` | `routing.py` | YMHI, YMHI-1 |
-| `DEFAULT_OPERATION` / `PACKAGING_OPERATION` | `routing.py` | 0020 / 0030 |
-| `is_trial()` | `routing.py` | text contains TRIAL |
-| `BATCH_SIZE` | `routing_sf.py` | 500 materials per query |
-| `STEP_DELAY` | `connect.py` | seconds per SAP action in `slow` mode |
+| `MATERIAL_COLUMN` | `pipelines/worklists.py` | `Material` |
+| `PACKAGING_WORDS` | `steps/assign.py` | carton, sheet, bag, silica, bubble, box |
+| `LUBRICANT_WORDS` | `steps/assign.py` | lubricant |
+| `LUBRICANT_0030_WORK_CENTERS` | `steps/assign.py` | YMHI, YMHI-1 |
+| `DEFAULT_OPERATION` / `PACKAGING_OPERATION` | `steps/assign.py` | 0020 / 0030 |
+| `is_trial()` | `steps/assign.py` | text contains TRIAL |
+| `BATCH_SIZE` | `core/config.py` | 500 materials per query |
+| `PLANT` | `core/config.py` (`.env`: `CHANGE_BOM_PLANT`) | 1901 |
+| `STEP_DELAY` | `sap/session.py` | seconds per SAP action in `--slow` mode |
 
 Rules that may change later are kept in one function or constant each (`is_trial`,
 `is_packaging`, `is_lubricant`, `planned_operation`, `skip_reason`), so a rule change is
@@ -323,5 +316,5 @@ a one-line edit.
 - BOM popup: first row with the wanted AltBOM is used, no BOM usage check (by decision).
 - "Already assigned" skip relies on Snowflake; very recent changes in SAP may be missing.
 - Blank-row check in Screen 5 (columns 0-9 empty) is not verified.
-- `production_version.py` takes its routing list from `Routing Result` (deleted / trial skipped); a standalone production-version task would need the Snowflake path (see `workflow.md` 4).
+- `change-bom versions` takes its routing list from `Routing Result` (deleted / trial skipped); `versions --materials` takes it from Snowflake (see `workflow.md` 4).
 - Screenshots for Screens 1, 4 and 5 still to add (`docs/images/`).

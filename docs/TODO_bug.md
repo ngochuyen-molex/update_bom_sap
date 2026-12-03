@@ -22,7 +22,8 @@ Status: `OPEN` = to do · `DECIDE` = waiting for your decision · `DONE`.
     about them -> duplicates), and `taskkill /IM excel.exe` (closes every workbook, loses all
     unsaved work).
 
-### A2 - No production version for single-routing groups  `DECIDE`
+### A2 - No production version for single-routing groups  `DONE` 2026-12-03
+- **Done:** option (a): `pipelines/worklists.py:chain_versions` checks `"No unassigned components on screen" in message`. Old text below.
 - **Where:** `routing.py:294` adds the prefix `"Single routing, no header overview. "` to the phase 2 message. `production_version.py:208` only accepts a message that **starts with** `"No unassigned components on screen"`.
 - **What happens:** a routing whose group has only 1 routing, which phase 2 SKIPPED because nothing was left to assign, gets the message `Single routing, no header overview. No unassigned components on screen, saved. ...`. Phase 3 doesn't recognise it and shows `SKIPPED - Waiting for routing assignment (STATUS SKIPPED)`, so **no production version is created for it**.
 - **Fix options:** (a) in phase 3, check `"No unassigned components on screen" in message` instead of `startswith`; (b) drop the note prefix in `routing.py`. (a) is the smaller change.
@@ -50,7 +51,8 @@ The scripts match rows by building a key from values (material, alt BOM, GrC). I
 - **Only happens** if Sheet1 holds the alt BOM as text with a leading zero. Typed numbers (`1`, `2`) are fine.
 - **Fix:** clean the alt BOM with `clean_component` in `reader.py` and `bom_create_main.previous_results`. Note that SUCCESS rows already written with `"01"` would then need the same cleaning when they're read back.
 
-**A5b - Empty GrC `""` vs `"0"` (phase 2, Snowflake)**
+**A5b - Empty GrC `""` vs `"0"` (phase 2, Snowflake)**  `DONE` 2026-12-03
+- **Done:** `data/routing.py` turns an empty GrC / alt BOM into `"0"` in every query result, so keys and lookups match. On `md_assign_component.xlsx` this changes only GrC 0 entries (op 0030 WC / item counts now found).
 - **Where:** `routing_sf.py:213` and `:256` build the work center dictionary with the raw `GROUP_COUNTER`, and `:261` groups the allocation items by the raw `GROUP_COUNTER`. The lookups at `:223`, `:270` and `:277` use `counter = GROUP_COUNTER or "0"`.
 - **What happens for a routing whose GrC comes back empty from Snowflake** (`LTRIM('0','0')` = `""`, i.e. group counter 0):
   1. The dictionary key has `""`, but the lookup uses `"0"`, so the **op 0030 work center is not found**. A lubricant isn't recognised as YMHI / YMHI-1 and goes to 0020 instead of 0030.
@@ -58,7 +60,8 @@ The scripts match rows by building a key from values (material, alt BOM, GrC). I
 - **Only happens** for GrC 0 / empty. Most routings have GrC 1, 2, ..., so this is rare.
 - **Fix:** apply the same `or "0"` (or `routing.clean_counter`) when building the dictionary keys and the item groups.
 
-### A6 - Unclear crashes  `OPEN` (low)
+### A6 - Unclear crashes  `DONE` 2026-12-03
+- **Done:** `--continue` without a result sheet says "run without --continue first"; `versions` without `Routing Result` says "run `change-bom assign` first"; a non-numeric `Created Alt BOM` no longer crashes the work list (bom_count 1).
 - `continue` before the result sheet exists (e.g. `python routing_main.py continue` before any normal run) ends with a Python traceback (`Worksheet named 'Routing Result' not found`) instead of a clear message. The same applies to `production_version.py continue`.
 - `routing_main.py:105` uses `int(alt_bom)`, so a non-numeric `Created Alt BOM` crashes the whole work-list build.
 - **Fix:** check `has_sheet` first and print "run without continue first"; mark a non-numeric alt BOM as FAILED for that row.
@@ -76,7 +79,10 @@ The scripts match rows by building a key from values (material, alt BOM, GrC). I
 
 ---
 
-## B. One script for all phases (`run_all.py`)  `DONE`
+## B. One script for all phases (`run_all.py`)  `DONE`, replaced 2026-12-03
+
+Now `change-bom chain FILE` (`src/change_bom/pipelines/chain.py`): the three phases run in one
+process and share the same runner; `run_all.py` is removed. Text below is the old design.
 
 Built and in use. Usage and behaviour: the docstring of `run_all.py` and
 [`workflow.md`](workflow.md) section 1.

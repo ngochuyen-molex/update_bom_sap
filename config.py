@@ -1,18 +1,5 @@
-"""Settings shared by all scripts. Change paths and fixed SAP values here only."""
+"""Settings of the standalone root script update_workcenter_efficiency.py.
+(Everything else is in src/change_bom/core/config.py.)"""
 
-# ---------- Input / result files ----------
-# One workbook for the chain create BOM -> assign components -> production version
-CHAIN_FILE = r"C:\Users\nguyeb3\Downloads\CREATE_BOM.xlsx"
-ALTBOM_FILE = r"C:\Users\nguyeb3\Downloads\md_assign_component.xlsx"       # routing_main.py altbom
-WORKCENTER_FILE = r"C:\Users\nguyeb3\Downloads\Set MU APS.xlsx"             # update_workcenter_efficiency.py
-
-# ---------- SAP ----------
+WORKCENTER_FILE = r"C:\Users\nguyeb3\Downloads\Set MU APS.xlsx"
 SAP_CONNECTION_NAME = "M04 [SSO]"     # entry name in SAP Logon
-PLANT = "1901"
-BOM_USAGE = "1"
-
-# ---------- Snowflake ----------
-SNOWFLAKE_CONNECTION = "default"      # name in connections.toml
-
-# ---------- Run ----------
-SAVE_EVERY = 5                        # save the result sheet after every N processed entries

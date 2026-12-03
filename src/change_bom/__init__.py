@@ -1,1 +1,2 @@
-"""SAP BOM automation: CS01 / CS02 with Snowflake validation (docs/TODO.md TODO-3/4)."""
+"""SAP BOM automation: create / change BOMs (CS01 / CS02), assign components to routings (CA02),
+create production versions (MM02), Snowflake checks. Entry point: change_bom.cli."""

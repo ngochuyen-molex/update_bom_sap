@@ -64,3 +64,25 @@ def show(sap, table_id, absolute, page_start):
     if not 0 <= visible_row < visible:
         raise SapError(f"Row {absolute} could not be brought back into the visible table")
     return visible_row
+
+
+def find_row(sap, table_id, col, target, normalize=str.strip):
+    """Page through the table; VISIBLE row index whose column `col` equals `target` (after
+    `normalize`), table left scrolled to that page. Stops at the first row where `col` and
+    `col + 1` are both empty (end of the list). None if not found.
+    # from SAP_automation/change_bom/routing.py:find_row"""
+    target = normalize(target)
+    total, visible = size(sap, table_id)
+    position = 0
+    while position < total:
+        first = scroll(sap, table_id, position)
+        for row in range(min(visible, total - first)):
+            value = cell_text(sap, table_id, col, row)
+            if value == "" and cell_text(sap, table_id, col + 1, row) == "":
+                return None
+            if value and normalize(value) == target:
+                return row
+        if first + visible >= total:
+            break
+        position = first + visible
+    return None

@@ -148,16 +148,3 @@ def _get_session():
         raise SAPConnectionError(
             f"Failed to connect to SAP: {e}"
         )
-
-
-
-
-# ============================================================
-# BASIC SCREEN HELPERS (routing.py / production_version.py; were in bom.py)
-# ============================================================
-def set_text(session, element_id, value):
-    session.findById(element_id).text = str(value)
-
-
-def press_enter(session):
-    session.findById("wnd[0]").sendVKey(0)

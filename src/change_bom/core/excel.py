@@ -26,6 +26,16 @@ def with_suffix(path, suffix):
     return f"{root}{suffix}{ext or '.xlsx'}"
 
 
+def write_sheets(sheets, path):
+    """sheets = {"Sheet name": df, ...} -> a NEW workbook at path (overwritten)."""
+    path = Path(clean_path(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        for name, df in sheets.items():
+            df.to_excel(writer, sheet_name=name, index=False)
+    return path
+
+
 def _copy_cell(src, dst):
     dst.value = src.value
     dst._style = copy.copy(src._style)

@@ -46,6 +46,42 @@ class FakeElement:
         self.sap.actions.append(("close", self.id))
         self.sap.elements.pop(self.id, None)
 
+    def maximize(self):
+        self.sap.actions.append(("maximize", self.id))
+
+
+class StaticTable(FakeElement):
+    """Table whose cells are plain elements in FakeSap.elements (no scrolling); rows can be ticked."""
+
+    def __init__(self, sap, element_id, rows, visible=10):
+        super().__init__(sap, element_id)
+        self.RowCount, self.VisibleRowCount = rows, visible
+        self.VerticalScrollbar = type("Bar", (), {"Position": 0})()
+        self.ticked = {}
+
+    def getAbsoluteRow(self, row):
+        table = self
+
+        class Row:
+            @property
+            def selected(self):
+                return table.ticked.get(row, False)
+
+            @selected.setter
+            def selected(self, value):
+                table.ticked[row] = value
+                table.sap.actions.append(("tick", row, value))
+        return Row()
+
+
+def static_table(sap, table_id, cells, rows=None, visible=10):
+    """cells = {"txt[13,0]": "Carton box", ...} -> elements under table_id + the table itself."""
+    count = rows if rows is not None else 1 + max((int(k.split(",")[1].rstrip("]")) for k in cells), default=-1)
+    sap.elements[table_id] = StaticTable(sap, table_id, count, visible)
+    for key, text in cells.items():
+        sap.elements[f"{table_id}/{key}"] = FakeElement(sap, f"{table_id}/{key}", text)
+    return sap.elements[table_id]
+
 
 class Scrollbar:
     def __init__(self, table):

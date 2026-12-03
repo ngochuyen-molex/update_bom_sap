@@ -8,17 +8,17 @@ their own result sheet.
 > results into it during the run; an open file is locked by Windows and the save fails.
 
 ```
-CREATE_BOM.xlsx  (config.CHAIN_FILE, re-exported by workbook.py)
+CREATE_BOM.xlsx  (any name: the file is given to the command)
 ├─ Sheet1               source (you) + phase 1 result columns   change-bom create
-├─ Routing Result       phase 2                                 python routing_main.py
-└─ Prod Version Result  phase 3                                 python production_version.py
+├─ Routing Result       phase 2                                 change-bom assign
+└─ Prod Version Result  phase 3                                 change-bom versions
 ```
 
-| Phase | Script | Reads | SAP | Snowflake | Writes | One row per |
+| Phase | Command | Reads | SAP | Snowflake | Writes | One row per |
 |---|---|---|---|---|---|---|
 | 1 Create BOM | `change-bom create` | `Sheet1` | CS01 | no | result columns in `Sheet1` | component (source row) |
-| 2 Assign components | `routing_main.py` | `Sheet1` (STATUS SUCCESS) | CA02 | routings + op 0030 WC | `Routing Result` | routing x new alt BOM |
-| 3 Production version | `production_version.py` | `Routing Result` | MM02 | no | `Prod Version Result` | routing x new alt BOM |
+| 2 Assign components | `change-bom assign` | `Sheet1` (STATUS SUCCESS) | CA02 | routings + op 0030 WC | `Routing Result` | routing x new alt BOM |
+| 3 Production version | `change-bom versions` | `Routing Result` | MM02 | no | `Prod Version Result` | routing x new alt BOM |
 
 `Routing Result` and `Prod Version Result` have the same rows in the same order (one per
 routing x new alt BOM). `Sheet1` has one row per component, so it is usually longer than
@@ -33,7 +33,7 @@ the number of BOMs.
 > Snowflake until then.
 
 Consequence for the chain: right after phase 1, the **new alt BOM is not in Snowflake yet**.
-If phase 2 took its alt BOMs and allocation from Snowflake (like the task "altbom" does),
+If phase 2 took its alt BOMs and allocation from Snowflake (like `assign --materials` does),
 the new alt BOM would simply be missing from the work list and nothing would be assigned
 to it - without any error.
 
@@ -49,20 +49,20 @@ So each piece of data is taken from where it is reliable:
 
 ### Two ways to build the routing work list (same code, different source)
 
-The routing assignment is used for two different jobs, so `routing_main.py` has two tasks.
+The routing assignment is used for two different jobs, so `change-bom assign` has two work lists.
 Both use the same SAP steps, rules and result format; only the work list differs:
 
-| | Task "newbom" (this chain) | Task "altbom" (existing BOMs) |
+| | `assign FILE` ("newbom", this chain) | `assign FILE --materials` ("altbom", existing BOMs) |
 |---|---|---|
 | Use when | BOMs were **just created** (phase 1) | checking / completing assignment of **existing** BOMs |
 | Materials | `Sheet1` rows with STATUS SUCCESS | input file, column `Material` |
 | Alt BOMs | only the **new** one, `Created Alt BOM` in `Sheet1` | **all** active alt BOMs, from Snowflake |
 | Allocation check before SAP | none (not in Snowflake yet) | Snowflake: fully assigned entries are skipped |
 | Routings + op 0030 WC | Snowflake | Snowflake |
-| Command | `python routing_main.py` | `python routing_main.py altbom` |
+| Result sheet | `Routing Result` | `Result` + `Preview` |
 
 Rules of thumb:
-- Don't run the task "altbom" on materials whose BOM was created less than ~20 min ago:
+- Don't run `assign --materials` on materials whose BOM was created less than ~20 min ago:
   the new alt BOM would be missing (use the chain, or wait).
 - Any check / validation based on Snowflake (e.g. "is everything assigned now?") should
   run **at least ~20 min after** the SAP run.
@@ -73,53 +73,51 @@ Rules of thumb:
 
 ## 1. Commands
 
-Same options in every phase:
+Since 2026-12-03 every phase is a `change-bom` command (`src/change_bom`); the old scripts
+`routing_main.py`, `production_version.py`, `pv_report.py` and `run_all.py` are gone
+(old -> new: [`../archive/README.md`](../archive/README.md)).
 
-| Option | Phase 1 | Phase 2 | Phase 3 |
+| Option | Phase 1 `create` | Phase 2 `assign` | Phase 3 `versions` |
 |---|---|---|---|
-| *(none)* | create every BOM not SUCCESS yet | build work list, run CA02 | build work list, run MM02 |
-| `check` | validate, fill result columns in `Sheet1`, no SAP | write `Routing Result`, no SAP | write `Prod Version Result`, no SAP |
-| `continue` (`retry`) | - (a normal run always continues) | process `PENDING` / `FAILED` of `Routing Result`, **no Snowflake** | process `PENDING` / `FAILED` of `Prod Version Result` |
-| `fresh` | - | rebuild `Routing Result` (keeps SUCCESS rows) | rebuild from `Routing Result` (keeps SUCCESS rows) |
-| `slow` | wait after every SAP action | same | same |
-| `test` | - | - | one hard-coded version, no Excel |
+| *(none)* | create every BOM not SUCCESS / SKIPPED yet | rebuild the work list (SUCCESS rows kept), run CA02 | rebuild from `Routing Result` (SUCCESS rows kept), run MM02 |
+| `--dry-run` | check, fill result columns in `Sheet1` + `Plan`, no SAP | write `Routing Result`, no SAP | write `Prod Version Result`, no SAP |
+| `--continue` | - (a normal run always continues) | process `PENDING` / `FAILED` of `Routing Result`, **no Snowflake** | process `PENDING` / `FAILED` of `Prod Version Result` |
+| `--slow` | wait after every SAP action | same | same |
+| `--materials` | - | the "altbom" work list (section 0) | the Snowflake work list (section 4, standalone) |
 
-### All phases at once (`run_all.py`)
+(The old `fresh` is now the normal run; the old `check` is `--dry-run`.)
+
+### All phases at once
 
 ```powershell
-cd C:\Users\nguyeb3\Downloads\SAP_automation\change_bom
-
-python run_all.py check         # all phases without SAP: build + validate the work lists
-python run_all.py               # phases 1, 2, 3 in SAP, one after the other
-python run_all.py from=2        # start at phase 2 (or from=3), e.g. after fixing a problem
-python run_all.py slow          # wait after every SAP action, passed on to every phase
+change-bom chain CREATE_BOM.xlsx --dry-run   # all phases without SAP: build + check the work lists
+change-bom chain CREATE_BOM.xlsx             # phases 1, 2, 3 in SAP, one after the other
+change-bom chain CREATE_BOM.xlsx --from 2    # start at phase 2 (or 3), e.g. after fixing a problem
+change-bom chain CREATE_BOM.xlsx --slow      # wait after every SAP action, in every phase
 ```
 
-Each phase is started as the normal script would be: phase 1 plain, phases 2 and 3 with
-`fresh` (rebuild, SUCCESS rows kept). After each phase the result sheet is counted; the
-chain stops when a phase ends with an error, when its result sheet is missing, or when it
-has no SUCCESS rows for the next phase. `FAILED` rows do **not** stop the chain - the next
-phase skips them, so fix them and run again.
+Phase 2 and 3 rebuild their work list each time (SUCCESS rows kept), so a routing that phase 2
+finishes later is picked up by the next phase 3. The chain stops when a phase was aborted (SAP
+could not be reset after an error) or raised an error. `FAILED` rows do **not** stop the chain -
+the next phase skips them, so fix them and run again.
 
 ### One phase at a time
 
 ```powershell
-cd C:\Users\nguyeb3\Downloads\SAP_automation\change_bom
-
-change-bom create CREATE_BOM.xlsx --dry-run   # 1. validate the source (no SAP)
+change-bom create CREATE_BOM.xlsx --dry-run   # 1. check the source (no SAP)
 change-bom create CREATE_BOM.xlsx             #    create BOMs (rerun = continue)
 
-python routing_main.py check           # 2. routing list -> Routing Result
-python routing_main.py                 #    assign (or: continue)
-python routing_main.py continue        #    after a break / for FAILED rows
+change-bom assign CREATE_BOM.xlsx --dry-run   # 2. routing list -> Routing Result
+change-bom assign CREATE_BOM.xlsx             #    assign
+change-bom assign CREATE_BOM.xlsx --continue  #    after a break / for FAILED rows (no Snowflake)
 
-python production_version.py check     # 3. routing list from Routing Result
-python production_version.py           #    create production versions
-python production_version.py continue  #    after a break / for FAILED rows
+change-bom versions CREATE_BOM.xlsx --dry-run # 3. routing list from Routing Result
+change-bom versions CREATE_BOM.xlsx           #    create production versions
+change-bom versions CREATE_BOM.xlsx --continue
 ```
 
 A phase only works on the rows the previous phase finished. If phase 2 is continued later,
-run phase 3 with `fresh` to pick up the routings that are now done (SUCCESS rows of
+run phase 3 again (without `--continue`) to pick up the routings that are now done (SUCCESS rows of
 phase 3 are kept, nothing is created twice).
 
 ---
@@ -165,7 +163,7 @@ sheet (what will happen, before SAP) and a `Run log` sheet (one line per BOM run
 
 ---
 
-## 3. Phase 2 - assign components (`routing_main.py`, task "newbom")
+## 3. Phase 2 - assign components (`change-bom assign`)
 
 - Materials and **new alt BOM** (`Created Alt BOM`) from `Sheet1` rows with `STATUS = SUCCESS`.
 - **All routings of all groups and group counters** of the material from Snowflake,
@@ -181,12 +179,12 @@ sheet (what will happen, before SAP) and a `Run log` sheet (one line per BOM run
 **Output `Routing Result`**: Material, Group, GrC, Description, Alt BOM, Alt BOM Text,
 Op 0030 WC, Unassigned (Snowflake) (empty in this task), STATUS, MESSAGE, Updated At.
 
-All other alt BOMs of a material: use the separate task `python routing_main.py altbom`
+All other alt BOMs of a material: use `change-bom assign FILE --materials`
 ([`routing.md`](routing.md)).
 
 ---
 
-## 4. Phase 3 - production version (`production_version.py`)
+## 4. Phase 3 - production version (`change-bom versions`)
 
 - Routing list from **`Routing Result`** - no Snowflake in this phase.
 
@@ -195,8 +193,8 @@ All other alt BOMs of a material: use the separate task `python routing_main.py 
 | no routing | `SKIPPED` (same message) |
 | `Deleted routing` | `SKIPPED - Deleted routing` |
 | description contains `TRIAL` | `SKIPPED - Trial routing, no production version` |
-| `SUCCESS` or nothing to assign on screen | `PENDING` -> created |
-| `PENDING` / `FAILED` | `SKIPPED - Waiting for routing assignment (STATUS ...)`; picked up by `fresh` later |
+| `SUCCESS` or nothing to assign on screen (also "Single routing, ...", A2 fixed 2026-12-03) | `PENDING` -> created |
+| `PENDING` / `FAILED` | `SKIPPED - Waiting for routing assignment (STATUS ...)`; picked up by the next run |
 
 - New version = highest version < 5000 + 1; text = routing description + ` B` + alt BOM;
   longer than 40 characters -> ` - <material>` removed once, still too long -> `FAILED`.
@@ -204,24 +202,24 @@ All other alt BOMs of a material: use the separate task `python routing_main.py 
   Text, Valid from, Valid to and Lock - routing group, GrC and alt BOM are only on each version's
   Details screen. Only the version numbers (column 0) are read to choose the next one. Protection
   against duplicates is the result sheet: SUCCESS rows are never created again.
-- A production version that is SUCCESS is **never created again** (also not by `fresh`).
+- A production version that is SUCCESS is **never created again** (also not by a rebuild).
 - **Check warning -> `FAILED` (2026-11-19):** if SAP's `Check` button opens a warning popup
   (group / GrC / alt BOM not accepted), the row is `FAILED`, not `SUCCESS`.
   The Save still runs, so SAP may have created the version anyway: **check in MM02 before
-  `continue`** and set the row to SUCCESS by hand if it exists, otherwise `continue` creates it twice.
+  the next run** and set the row to SUCCESS by hand if it exists, otherwise `continue` creates it twice.
   Whether *every* such popup is really a problem is **not verified yet** -
   [`TODO_bug.md`](TODO_bug.md) section F4 has the symptom to watch for and how to undo it.
-- `FAILED` with `Popup after Save` may already be saved in SAP: check in MM02 before `continue`.
+- `FAILED` with `popup after Save` may already be saved in SAP: check in MM02 before the next run.
 
 **Output `Prod Version Result`**: Material, Group, GrC, Description, Alt BOM, Version Text,
 New Version, STATUS, MESSAGE, Updated At.
 
-### Standalone: production versions for a material list (`materials` mode)
+### Standalone: production versions for a material list (`--materials`)
 
-`python production_version.py materials "<file>" [check|continue|fresh] [slow]`
+`change-bom versions FILE --materials [--dry-run] [--continue] [--slow]`
 
 - Materials from the first sheet, column `Material` (all rows, `Action` ignored).
-- Routings + active alt BOMs from **Snowflake**, same rules as `pv_report.py`: every active
+- Routings + active alt BOMs from **Snowflake**, same rules as `change-bom check pv-report`: every active
   routing x every active alt BOM; deleted (DELKZ) / trial routings, trial alt BOMs, material
   status E3 / deletion flag -> `SKIPPED`.
 - Snowflake pre-check: already in MKAL -> `SKIPPED - Production version exists (Snowflake, 0003)`.
@@ -235,32 +233,31 @@ New Version, STATUS, MESSAGE, Updated At.
 
 | STATUS | Meaning | Processed by |
 |---|---|---|
-| `PENDING` | to do | normal run, `continue` |
+| `PENDING` | to do | next run, `--continue` |
 | `SUCCESS` | done and saved | never again |
-| `SKIPPED` | not done on purpose; reason in MESSAGE | - (`fresh` re-evaluates "Waiting ...") |
-| `FAILED` | error; text in MESSAGE | `continue` |
+| `SKIPPED` | not done on purpose; reason in MESSAGE | - (a rebuild re-evaluates "Waiting ...") |
+| `FAILED` | error; text in MESSAGE; SAP left without saving | next run, `--continue` |
 
-Every result sheet is saved during the run (phase 1 and 3 after every row, phase 2 every
-5 rows) and when the run stops (Ctrl+C, crash). Saving writes a temp copy and replaces
+Every result sheet is saved after every BOM / entry and when the run stops (Ctrl+C, crash). Saving writes a temp copy and replaces
 the file, so a crash can't leave the workbook half-written.
 
 ---
 
 ## 6. Files
 
-| File | Role |
+| Where (`src/change_bom/`) | Role |
 |---|---|
-| `config.py` | **all input file paths and fixed SAP values** (connection, plant, BOM usage, Snowflake connection, `SAVE_EVERY`) - change them here only |
-| `workbook.py` | sheet names, shared column names, sheet order, safe write of result sheets; re-exports `CHAIN_FILE` from `config.py` |
-| `run_all.py` | runs phases 1, 2, 3 one after the other on `CHAIN_FILE` |
-| `src/change_bom/` | phase 1 (`change-bom create`) + BOM change / validation; package with tests, layers like ROUTING |
-| `routing_main.py`, `routing.py`, `routing_sf.py` | phase 2 (+ task altbom) |
-| `production_version.py` | phase 3 |
-| `models.py` | `Routing`, `ProductionVersion` |
-| `connect.py` | SAP session, `slow` mode, `set_text` / `press_enter` |
-| `utils.py` | `clean_component` (the one material / alt BOM cleaner) + `clean_text` |
+| `cli.py` | the `change-bom` command |
+| `core/config.py` | plant, BOM usage, connection names, default files (overridable in `.env`) |
+| `pipelines/chain.py` | `change-bom chain`: phases 1, 2, 3 one after the other |
+| `pipelines/run.py`, `pipelines/workbook.py` | phase 1 + change file: request rows -> steps, result columns, Plan / Run log |
+| `pipelines/task.py`, `pipelines/worklists.py` | phases 2 + 3 (+ `--materials`): work lists, result sheets, continue / rebuild |
+| `steps/bom.py`, `steps/assign.py`, `steps/production_version.py` | the rules of each phase |
+| `sap/screens/cs01.py`, `cs02.py`, `ca02.py`, `mm02.py` | SAP screens, one per transaction |
+| `data/bom.py`, `data/routing.py` | Snowflake queries |
+| `checks/bom_validate.py`, `checks/pv_report.py` | read-only checks |
 
-Full inventory (incl. standalone tools and importance): [`archive/README.md`](../archive/README.md).
+What was removed / moved and where it is now: [`archive/README.md`](../archive/README.md).
 Start here if you are new: [`../README.md`](../README.md).
 Known bugs, open decisions and plans: [`TODO_bug.md`](TODO_bug.md). CS02 search ideas: [`TODO.md`](TODO.md).
 

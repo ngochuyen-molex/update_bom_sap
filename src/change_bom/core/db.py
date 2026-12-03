@@ -46,14 +46,15 @@ def batches(values, size=BATCH_SIZE):
         yield values[start:start + size]
 
 
-def query_in_batches(conn, sql_template, values, params_before=(), params_after=(), columns=()):
+def query_in_batches(conn, sql_template, values, params_before=(), params_after=(), columns=(), params_for=None):
     """Run sql_template once per batch of `values` and stack the results.
-    sql_template must contain {placeholders} where the IN list goes.
+    sql_template must contain {placeholders} where the IN list goes (it may appear more than once:
+    then pass params_for(batch) -> the full parameter list).
     `columns` is the result shape to return when `values` is empty."""
     values = list(dict.fromkeys(values))
+    build = params_for or (lambda batch: [*params_before, *batch, *params_after])
     frames = [
-        query(conn, sql_template.format(placeholders=placeholders(batch)),
-              [*params_before, *batch, *params_after])
+        query(conn, sql_template.format(placeholders=placeholders(batch)), build(batch))
         for batch in batches(values)
     ]
     if not frames:

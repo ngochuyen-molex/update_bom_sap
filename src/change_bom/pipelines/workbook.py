@@ -121,13 +121,18 @@ class RequestWorkbook:
         return sheet
 
     def replace_sheet(self, name, df):
-        """Sheet `name` (replaced) with the DataFrame; the request sheet is never touched."""
+        """Sheet `name` (replaced, same position) with the DataFrame; the request sheet is never touched."""
+        index = None
         if name in self.book.sheetnames:
+            index = self.book.sheetnames.index(name)
             del self.book[name]
-        sheet = self.book.create_sheet(name)
+        sheet = self.book.create_sheet(name, index)
         sheet.append(list(df.columns))
         for values in df.itertuples(index=False):
-            sheet.append(list(values))
+            sheet.append([None if isinstance(v, float) and v != v else v for v in values])   # NaN -> blank
+
+    def has_sheet(self, name):
+        return name in self.book.sheetnames
 
     # ---------------------------------------------------------------- save
     def save(self):
