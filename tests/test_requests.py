@@ -1,7 +1,7 @@
 import pytest
 
-from change_bom.model.enums import Action, Change
-from change_bom.model.requests import (InputError, change_request_from_row, change_requests, check_action,
+from bom.model.enums import Action, Change
+from bom.model.requests import (InputError, change_request_from_row, change_requests, check_action,
                                        create_requests)
 
 CREATE_HEADER = {"Parent Material": "", "Alternative BOM": "", "Component after": "", "BOM rate after": "",

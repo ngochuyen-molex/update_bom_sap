@@ -1,8 +1,8 @@
 from openpyxl import Workbook, load_workbook
 
-from change_bom.core.clean import clean_component, clean_item, clean_number, clean_text, numbers_equal
-from change_bom.core.db import batches, placeholders, query_in_batches
-from change_bom.core.excel import clean_path, unmerge_and_fill, with_suffix
+from bom.core.clean import clean_component, clean_item, clean_number, clean_text, numbers_equal
+from bom.core.db import batches, placeholders, query_in_batches
+from bom.core.excel import clean_path, unmerge_and_fill, with_suffix
 
 
 def test_clean_text():

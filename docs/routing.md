@@ -22,9 +22,9 @@ The work list (routings, alt BOMs, work centers, current allocation) comes from
 Snowflake (MLX_DATALAKE). Entries that don't need work are skipped and logged.
 Each remaining entry is opened, assigned and saved on its own.
 
-| File (`src/change_bom/`) | Role |
+| File (`src/bom/`) | Role |
 |---|---|
-| `cli.py` (`change-bom assign`) | **Run this.** |
+| `cli.py` (`bom assign`) | **Run this.** |
 | `pipelines/task.py` | runner: work list -> result sheet -> SAP, continue / rebuild |
 | `pipelines/worklists.py` | both work lists (`chain_routings`, `material_routings`), `Preview` |
 | `steps/assign.py` | the rules (`planned_operation`, `skip_reason`, ...) + `AssignComponents` |
@@ -41,10 +41,10 @@ Each remaining entry is opened, assigned and saved on its own.
 > stop; on `[q]` it stops at once. Entries already done in SAP are found again as nothing to assign.
 
 ```powershell
-change-bom assign md_assign_component.xlsx --materials --dry-run   # work list -> Result + Preview, no SAP
-change-bom assign md_assign_component.xlsx --materials             # work list -> Result -> SAP run
-change-bom assign md_assign_component.xlsx --materials --continue  # carry on with Result (no Snowflake)
-change-bom assign CREATE_BOM.xlsx                                  # the chain: new alt BOMs -> Routing Result
+bom assign md_assign_component.xlsx --materials --dry-run   # work list -> Result + Preview, no SAP
+bom assign md_assign_component.xlsx --materials             # work list -> Result -> SAP run
+bom assign md_assign_component.xlsx --materials --continue  # carry on with Result (no Snowflake)
+bom assign CREATE_BOM.xlsx                                  # the chain: new alt BOMs -> Routing Result
 ```
 
 | Option | Meaning here |
@@ -58,9 +58,9 @@ change-bom assign CREATE_BOM.xlsx                                  # the chain: 
 ### Typical workflow
 
 1. Close the input file in Excel.
-2. `change-bom assign FILE --materials --dry-run` -> look at the `Result` sheet (what is `PENDING`, what is `SKIPPED` and why).
-3. `change-bom assign FILE --materials --continue --slow` -> watch the first entries in SAP, then stop (Ctrl+C).
-4. `change-bom assign FILE --materials --continue` -> the rest.
+2. `bom assign FILE --materials --dry-run` -> look at the `Result` sheet (what is `PENDING`, what is `SKIPPED` and why).
+3. `bom assign FILE --materials --continue --slow` -> watch the first entries in SAP, then stop (Ctrl+C).
+4. `bom assign FILE --materials --continue` -> the rest.
 5. Run `--continue` again until no `FAILED` rows are left (or fix the cause first).
 
 ### Safety
@@ -76,7 +76,7 @@ change-bom assign CREATE_BOM.xlsx                                  # the chain: 
 
 ## 2. Input
 
-### 2.1 "altbom" (`change-bom assign FILE --materials`)
+### 2.1 "altbom" (`bom assign FILE --materials`)
 
 Any file (e.g. `md_assign_component.xlsx`), **first sheet**:
 
@@ -87,7 +87,7 @@ Any file (e.g. `md_assign_component.xlsx`), **first sheet**:
 Other columns are ignored. Plant (1901), routings, alt BOMs, work centers and allocation
 come from Snowflake.
 
-### 2.2 "newbom" (`change-bom assign FILE`, the chain)
+### 2.2 "newbom" (`bom assign FILE`, the chain)
 
 Phase 2 of the chain create BOM -> assign -> production version, see
 [`workflow.md`](workflow.md). Workbook e.g. `CREATE_BOM.xlsx`:
@@ -301,7 +301,7 @@ Save: `wnd[0]/tbar[0]/btn[11]`.
 | `DEFAULT_OPERATION` / `PACKAGING_OPERATION` | `steps/assign.py` | 0020 / 0030 |
 | `is_trial()` | `steps/assign.py` | text contains TRIAL |
 | `BATCH_SIZE` | `core/config.py` | 500 materials per query |
-| `PLANT` | `core/config.py` (`.env`: `CHANGE_BOM_PLANT`) | 1901 |
+| `PLANT` | `core/config.py` (`.env`: `BOM_PLANT`) | 1901 |
 | `STEP_DELAY` | `sap/session.py` | seconds per SAP action in `--slow` mode |
 
 Rules that may change later are kept in one function or constant each (`is_trial`,
@@ -316,5 +316,5 @@ a one-line edit.
 - BOM popup: first row with the wanted AltBOM is used, no BOM usage check (by decision).
 - "Already assigned" skip relies on Snowflake; very recent changes in SAP may be missing.
 - Blank-row check in Screen 5 (columns 0-9 empty) is not verified.
-- `change-bom versions` takes its routing list from `Routing Result` (deleted / trial skipped); `versions --materials` takes it from Snowflake (see `workflow.md` 4).
+- `bom versions` takes its routing list from `Routing Result` (deleted / trial skipped); `versions --materials` takes it from Snowflake (see `workflow.md` 4).
 - Screenshots for Screens 1, 4 and 5 still to add (`docs/images/`).

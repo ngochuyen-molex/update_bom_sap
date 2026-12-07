@@ -1,13 +1,13 @@
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from change_bom.model.enums import Action
-from change_bom.pipelines import run as runner
-from change_bom.pipelines.workbook import LOG_SHEET, PLAN_SHEET, WorkbookLocked
-from change_bom.sap import elements as el
-from change_bom.sap.session import SapError, SapSession
-from change_bom.steps import bom as bom_steps
-from change_bom.steps.base import Context
+from bom.model.enums import Action
+from bom.pipelines import run as runner
+from bom.pipelines.workbook import LOG_SHEET, PLAN_SHEET, WorkbookLocked
+from bom.sap import elements as el
+from bom.sap.session import SapError, SapSession
+from bom.steps import bom as bom_steps
+from bom.steps.base import Context
 from fakes import FakeSap, lines
 
 HEADER = ["Parent Material", "Alternative BOM", "Item", "Component before", "BOM rate before",
@@ -215,7 +215,7 @@ def test_run_stops_when_sap_cannot_be_reset(tmp_path):
 
 def test_locked_file_stops_the_run(tmp_path, monkeypatch):
     path = workbook(tmp_path, CREATE_ROWS)
-    from change_bom.pipelines import workbook as wb
+    from bom.pipelines import workbook as wb
 
     def locked(self):
         raise PermissionError("open in Excel")

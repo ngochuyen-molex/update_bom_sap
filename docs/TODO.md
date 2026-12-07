@@ -3,7 +3,7 @@
 ## TODO-1: Search the first screen first, scroll only if not found
 
 **Status:** Not started (idea / intention)
-**Files:** `src/change_bom/sap/screens/cs02.py` -> `find_item_row()`, `find_component_row()`; paging in `src/change_bom/sap/table.py` (`rows`, `scroll`, `show`) - was `bom.py` until 2026-12-03
+**Files:** `src/bom/sap/screens/cs02.py` -> `find_item_row()`, `find_component_row()`; paging in `src/bom/sap/table.py` (`rows`, `scroll`, `show`) - was `bom.py` until 2026-12-03
 **Background:** see `change_bom_rate.md`, sections 1-3. (Older notes and code comments cited
 a `note.md` for this; that file is **not in the repo** (checked 2026-11-17), but
 `change_bom_rate.md` sections 1, 2 and 3 cover exactly the same three topics in the same
@@ -85,22 +85,22 @@ find_row(target):
 - Run on demo data first and back up the Excel file.
 
 ### Prompt to reuse with an AI tool
-> In `change_bom/src/change_bom/sap/screens/cs02.py` (+ `sap/table.py`), implement TODO-1 from `change_bom/docs/TODO.md`:
+> In `bom/src/bom/sap/screens/cs02.py` (+ `sap/table.py`), implement TODO-1 from `bom/docs/TODO.md`:
 > change `find_item_row()` and `find_component_row()` to search the rows on the
 > current screen first without scrolling, and only fall back to the existing
 > scroll search (`scroll_bom_table()`) if not found. Follow the
 > "Things to watch out for" and "Suggested design" sections, keep returning a
-> visible row index, and read `change_bom/docs/change_bom_rate.md` sections 1-2 for
+> visible row index, and read `bom/docs/change_bom_rate.md` sections 1-2 for
 > background (`note.md` is referenced in older notes but is not in the repo).
 
 
-## TODO-2: Open points after the move to `src/change_bom` (2026-12-03)
+## TODO-2: Open points after the move to `src/bom` (2026-12-03)
 
 - **First live runs on demo data, with `--slow`** - the new code is tested against a fake SAP only:
-  - `change-bom create` / `change`: never-recorded screens: item detail by double-click, F3 back,
+  - `bom create` / `change`: never-recorded screens: item detail by double-click, F3 back,
     CS01 header base qty field (each is checked; a wrong one fails the row before Save).
-  - `change-bom assign`: group popup, header overview, BOM popup, ticking rows + btn[5].
-  - `change-bom versions`: MM02 "New details" (first run: the 2 PENDING versions of 5013310308).
+  - `bom assign`: group popup, header overview, BOM popup, ticking rows + btn[5].
+  - `bom versions`: MM02 "New details" (first run: the 2 PENDING versions of 5013310308).
 - **CS01 does not type component scrap** (`Component Scrap after` of the create file is ignored, as
   before). Decide whether new BOMs should get scrap (item detail after the items, like CS02 does).
 - **Component allocation table: only visible rows** are handled (no scrolling), as before.

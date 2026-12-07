@@ -4,7 +4,7 @@
 
 Input: first sheet with columns Work_Center, ME, MU (blank ME / MU = keep the SAP value).
 Writes STATUS / MESSAGE into the same file after every row (the file is rewritten with ONE sheet:
-don't point it at a workbook with other sheets). Uses the SAP session of src/change_bom.
+don't point it at a workbook with other sheets). Uses the SAP session of src/bom.
 # was update_workcenter_efficiency.py (repo root)
 """
 import os
@@ -15,8 +15,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))     # works without pip install
 
-from change_bom.core.excel import ask_path, clean_path  # noqa: E402
-from change_bom.sap.session import SapConnectionError, SapSession  # noqa: E402
+from bom.core.excel import ask_path, clean_path  # noqa: E402
+from bom.sap.session import SapConnectionError, SapSession  # noqa: E402
 
 REQUIRED_COLUMNS = ("Work_Center", "ME", "MU")
 

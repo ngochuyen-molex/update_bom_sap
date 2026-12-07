@@ -2,7 +2,7 @@
 table whose visible cells follow the scroll position (like SAP's table control)."""
 import re
 
-from change_bom.sap import elements as el
+from bom.sap import elements as el
 
 CELL = re.compile(r"^(?P<table>.+)/(?P<kind>txt|ctxt)\[(?P<col>\d+),(?P<row>\d+)\]$")
 # item list columns -> key in a line dict

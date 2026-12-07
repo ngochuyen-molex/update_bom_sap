@@ -1,9 +1,9 @@
 import pytest
 
-from change_bom.sap import elements as el
-from change_bom.sap import table
-from change_bom.sap.screens import bom_common, cs01, cs02
-from change_bom.sap.session import SapError, SapSession
+from bom.sap import elements as el
+from bom.sap import table
+from bom.sap.screens import bom_common, cs01, cs02
+from bom.sap.session import SapError, SapSession
 from fakes import FakeSap, lines
 
 
@@ -122,7 +122,7 @@ def test_header_base_qty_open_read_set():
 
 # ---------------------------------------------------------------- CS01
 def test_cs01_enter_items_on_empty_rows_and_too_many():
-    from change_bom.model.requests import BomItem
+    from bom.model.requests import BomItem
     fake, sap = sap_with(visible=4, blank=4)
     items = [BomItem(2, "899920793", 2762, "G"), BomItem(3, "682000793", -921, "G")]
     cs01.enter_items(sap, items)

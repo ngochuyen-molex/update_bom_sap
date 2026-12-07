@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "change_bom"
+name = "bom"
 version = "0.1.0"
 description = "SAP BOM automation: create / change BOMs (CS01 / CS02), assign components (CA02), production versions (MM02)"
 requires-python = ">=3.11"
@@ -16,10 +16,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest"]
-sap = ["pywin32"]       # SAP GUI scripting (change-bom run without --dry-run)
+sap = ["pywin32"]       # SAP GUI scripting (bom run without --dry-run)
 
 [project.scripts]
-change-bom = "change_bom.cli:main"
+bom = "bom.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

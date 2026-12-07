@@ -1,7 +1,7 @@
 # Logic Notes
 
-> Since 2026-12-03 this runs as `change-bom change FILE` (`src/change_bom/steps/bom.py:ChangeBom`, screens in
-> `src/change_bom/sap/screens/cs02.py`, paging in `sap/table.py`). Differences to the algorithm below: STATUS is
+> Since 2026-12-03 this runs as `bom change FILE` (`src/bom/steps/bom.py:ChangeBom`, screens in
+> `src/bom/sap/screens/cs02.py`, paging in `sap/table.py`). Differences to the algorithm below: STATUS is
 > not reset (SUCCESS / SKIPPED rows are not run again), a blank "after" keeps the value, `Component before` is
 > required to change a line, and base qty changes when `Base Qty before` and `Base Qty after` differ (checked
 > against SAP, typed once per BOM). Function names below are the old `bom.py` ones.

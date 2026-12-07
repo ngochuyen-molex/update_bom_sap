@@ -2,17 +2,17 @@ import pandas as pd
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from change_bom.checks import pv_report
-from change_bom.data import routing as routing_data
-from change_bom.model.result import StepResult
-from change_bom.model.routing import PENDING, SKIPPED, SUCCESS, ProductionVersion, Routing
-from change_bom.pipelines import chain, task as task_mod
-from change_bom.pipelines import worklists as wl
-from change_bom.sap import elements as el
-from change_bom.sap.session import SapError, SapSession
-from change_bom.steps.assign import AssignComponents, planned_operation, skip_reason, summarize
-from change_bom.steps.base import Context
-from change_bom.steps.production_version import CreateProductionVersion, next_version, version_text
+from bom.checks import pv_report
+from bom.data import routing as routing_data
+from bom.model.result import StepResult
+from bom.model.routing import PENDING, SKIPPED, SUCCESS, ProductionVersion, Routing
+from bom.pipelines import chain, task as task_mod
+from bom.pipelines import worklists as wl
+from bom.sap import elements as el
+from bom.sap.session import SapError, SapSession
+from bom.steps.assign import AssignComponents, planned_operation, skip_reason, summarize
+from bom.steps.base import Context
+from bom.steps.production_version import CreateProductionVersion, next_version, version_text
 from fakes import FakeElement, FakeSap, static_table
 
 
@@ -347,7 +347,7 @@ def test_run_task_dry_run_and_missing_sheet_for_continue(tmp_path, monkeypatch):
 
 def test_versions_chain_needs_routing_result(tmp_path):
     path = chain_file(tmp_path, [])
-    with pytest.raises(ValueError, match="run `change-bom assign` first"):
+    with pytest.raises(ValueError, match="run `bom assign` first"):
         task_mod.run_task(path, "versions", "chain", dry_run=True, ctx=Context(dry_run=True, sf=object()), ask=False)
 
 

@@ -2,14 +2,14 @@ import pandas as pd
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from change_bom.checks import bom_validate as v
-from change_bom.cli import build_parser, main, parse_rows
-from change_bom.data.bom import COLUMNS, bom_items, gui_unit
-from change_bom.model.enums import Action
-from change_bom.pipelines import run as runner
-from change_bom.sap import elements as el
-from change_bom.sap.session import SapSession
-from change_bom.steps.base import Context
+from bom.checks import bom_validate as v
+from bom.cli import build_parser, main, parse_rows
+from bom.data.bom import COLUMNS, bom_items, gui_unit
+from bom.model.enums import Action
+from bom.pipelines import run as runner
+from bom.sap import elements as el
+from bom.sap.session import SapSession
+from bom.steps.base import Context
 from fakes import FakeSap
 
 
