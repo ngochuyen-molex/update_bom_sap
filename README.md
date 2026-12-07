@@ -119,7 +119,7 @@ an error, the run stops (nothing is typed into the wrong screen).
 | Where | What |
 |---|---|
 | `src/bom/` | everything above - package with tests (`pytest`), same layers as the ROUTING repo |
-| `src/bom/core/` | config (`.env` overrides, see [`.env.example`](.env.example)), cleaning, Snowflake, Excel |
+| `src/bom/core/` | config (plant, BOM usage, connection names; override with a local `.env`), cleaning, Snowflake, Excel |
 | `src/bom/model/` | request files (create / change) and routing / version entries |
 | `src/bom/sap/` | SAP session, element ids, table paging, one module per transaction: `cs01`, `cs02`, `ca02`, `mm02` |
 | `src/bom/steps/` | the business rules: `CreateBom`, `ChangeBom`, `AssignComponents`, `CreateProductionVersion` |
