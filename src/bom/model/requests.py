@@ -2,7 +2,7 @@
 
 The command decides the action (`bom create FILE` / `bom change FILE`); an
 `Action` column is optional, but a value that contradicts the command fails the row.
-Rules: docs/TODO.md TODO-3, docs/change_bom_rate.md section 0.
+Rules: docs/request_form.md, docs/change_bom_rate.md section 0.
 """
 from dataclasses import dataclass, field
 

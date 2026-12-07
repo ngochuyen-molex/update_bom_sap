@@ -14,10 +14,22 @@ SAP GUI.
 
 ```powershell
 cd C:\Users\nguyeb3\Downloads\SAP_automation\bom
-pip install -e .[sap,dev]          # then the command is `bom`
+pip install -e .[sap,dev]          # once: then the command is `bom` in any terminal
 ```
-Without installing: `$env:PYTHONPATH = 'src'` in the terminal, then `python -m bom.cli ...`
-instead of `bom ...`. `bom --help` / `bom <command> --help` list everything.
+No virtual environment: this installs into your normal Python, so nothing to activate per terminal.
+(Optional, as in ROUTING: a venv outside Downloads keeps the packages apart, but then every new
+terminal needs `...\Scripts\Activate.ps1` first.)
+
+**Why `pip install`:** the code is in `src/bom/`, not in the folder you run from, so Python can't find
+`bom` on its own (`No module named 'bom'`). `pip install -e .` registers the package in your Python:
+- `-e` (editable) links to `src/` instead of copying, so code edits work at once - no reinstall
+  (only again after changing `pyproject.toml` or on a new Python install);
+- `[sap,dev]` adds the extras: `pywin32` (SAP GUI scripting) and `pytest` (tests);
+- it creates the `bom` command (= `python -m bom.cli`), usable from any folder.
+
+Without installing: `$env:PYTHONPATH = 'src'` in the repo folder, then `python -m bom.cli ...`
+instead of `bom ...` (pywin32 still needed: `pip install pywin32`). `bom --help` /
+`bom <command> --help` list everything.
 
 Needs SAP Logon (M04) with **SAP GUI scripting enabled**. Snowflake may open a browser window for the
 login - that's normal.
